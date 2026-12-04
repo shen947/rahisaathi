@@ -84,7 +84,7 @@ async function ask(q) {
   try {
     const r = await (await fetch('/api/hub/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q }) })).json();
     const used = (r.tools || []).length ? `Looked at ${r.tools.map((t) => t.replace(/_/g, ' ')).join(', ')}` : 'Answered without a lookup';
-    out.innerHTML = `${esc(r.answer)}<div class="how">${esc(used)}. ${esc(r.engine)}, ${r.ms} ms.</div>`;
+    out.innerHTML = `${esc((r.answer || '').replace(/\*\*/g, '').replace(/^\s*[-*]\s+/gm, '• '))}<div class="how">${esc(used)}. ${esc(r.engine)}, ${r.ms} ms.</div>`;
   } catch (e) { out.className = 'msg err'; out.textContent = `Couldn't reach the server: ${e}`; }
   log.scrollTop = log.scrollHeight;
 }

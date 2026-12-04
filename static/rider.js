@@ -23,7 +23,8 @@ function appendTo(kind, text) {
   const empty = $('chatEmpty'); if (empty) empty.remove();
   const key = kind === 'agent' ? 'agentBubble' : 'userBubble';
   if (!state[key]) state[key] = bubble(kind, '');
-  state[key].textContent += text;
+  const prev = state[key].textContent;
+  state[key].textContent += (/[.?!।]$/.test(prev) && /^\S/.test(text) ? ' ' : '') + text;
   $('chat').scrollTop = $('chat').scrollHeight;
 }
 function endTurn() { state.agentBubble = null; state.userBubble = null; }
