@@ -31,9 +31,9 @@ function renderApprovals(list) {
       <div class="quote">${esc(a.reason)}</div>
       ${sh.has_photo ? `<img data-photo="${a.order_id}" alt="Damage photo for #${a.order_id}">` : pending && a.kind === 'refund' ? '<div class="meta">No photo yet.</div>' : ''}
       <div class="row">
-        ${pending ? `<span class="waiting" data-created="${a.created}">Rider waiting ${a.wait_s} s</span>
+        ${pending ? `<span class="waiting" data-created="${a.created}">Rider waiting ${Math.round(a.wait_s)} s</span>
           <span class="row"><button class="btn no" data-approve="0">Reject</button><button class="btn ok" data-approve="1">Approve</button></span>`
-        : `<span class="decided">${a.status === 'cancelled' ? 'Cancelled by the rider' : `${a.status === 'approved' ? 'Approved' : 'Rejected'} by ${esc(a.decided_by)}`} after ${a.wait_s} s</span>`}
+        : `<span class="decided">${a.status === 'cancelled' ? 'Cancelled by the rider' : `${a.status === 'approved' ? 'Approved' : 'Rejected'} by ${esc(a.decided_by)}`} after ${Math.round(a.wait_s)} s</span>`}
       </div>
     </article>`;
   }).join('');

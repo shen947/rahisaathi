@@ -14,7 +14,7 @@ body { margin: 0; font: 400 16px/1.5 var(--body); background: var(--concrete); c
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* ---------- top bar ---------- */
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; height: 56px; background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 5; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 20px; min-height: 56px; background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 5; }
 .wordmark { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
 .wordmark b { font: 700 26px/1 var(--display); letter-spacing: .5px; }
 .wordmark b span { background: var(--hivis); color: var(--ink); padding: 0 5px; margin-left: 1px; }
@@ -23,6 +23,7 @@ body { margin: 0; font: 400 16px/1.5 var(--body); background: var(--concrete); c
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #8a9096; margin-right: 6px; vertical-align: 1px; }
 .dot.ok { background: #3ddc84; } .dot.warn { background: var(--hivis); } .dot.bad { background: #ff5a4f; }
 .status-line a { color: #fff; }
+@media (max-width: 600px) { .topbar { padding: 8px 14px; } .wordmark small { display: none; } .status-line { font-size: 12.5px; gap: 10px; } }
 
 /* ---------- rider layout ---------- */
 .layout { display: grid; grid-template-columns: minmax(330px, 440px) 1fr; gap: 24px; padding: 24px; max-width: 1240px; margin: 0 auto; align-items: start; }
@@ -50,6 +51,7 @@ body { margin: 0; font: 400 16px/1.5 var(--body); background: var(--concrete); c
 .mic.on svg { fill: #fff; }
 .mic.rec { background: var(--stop); color: #fff; border-color: var(--stop); }
 .mic.on .wave { display: block; }
+.meter-row span { white-space: nowrap; }
 .meter-row { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--sub); }
 .meter-row canvas { flex: 1; height: 14px; background: #d3d7db; }
 .meter-row b { font: 600 18px/1 var(--display); color: var(--ink); }
@@ -115,7 +117,7 @@ table.route tr.cur td { background: #fff5b8; }
 .scoreboard div:last-child { border-right: none; }
 .scoreboard b { display: block; font: 700 40px/1 var(--display); color: var(--hivis); }
 .scoreboard span { font-size: 14px; color: #c9ced3; }
-@media (max-width: 880px) { .scoreboard { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 880px) { .scoreboard { grid-template-columns: repeat(2, 1fr); } .scoreboard div { border-bottom: 1px solid #333a40; } .scoreboard div:last-child { grid-column: 1 / -1; } }
 .hub-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; padding: 24px; max-width: 1240px; margin: 0 auto; align-items: start; }
 @media (max-width: 880px) { .hub-grid { grid-template-columns: 1fr; padding: 14px; } }
 .tickets { display: flex; flex-direction: column; gap: 12px; }
