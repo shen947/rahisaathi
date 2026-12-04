@@ -154,7 +154,8 @@ async function openSession() {
     if (ev.type === 'ready') { state.mode = ev.mode; bubble('sys', ev.mode === 'sim' ? 'Connected in simulation mode. Type what the rider says.' : 'Connected to Gemini Live. Speak naturally; you can interrupt.'); }
     else if (ev.type === 'user_text') { if (ev.final) { endTurn(); bubble('user', ev.text); } else appendTo('user', ev.text); }
     else if (ev.type === 'agent_text') { const t = ev.text.replace(/\[UPDATE\]\s*|System note[^:]*:\s*/gi, ''); if (ev.final) bubble('agent', t); else appendTo('agent', t); }
-    else if (ev.type === 'interrupted') { stopPlayback(); bubble('sys', 'You interrupted, so the agent stopped talking.'); endTurn(); }
+    else if (ev.type === 'live_connected') { $('modeText').textContent = `Gemini Live (${ev.model})`; }
+    else if (ev.type === 'interrupted') { stopPlayback(); bubble('sys', 'Agent stopped mid-sentence to listen.'); endTurn(); }
     else if (ev.type === 'turn_complete') { state.turns += 1; endTurn(); }
     else if (ev.type === 'system_update') { bubble('sys', ev.text); }
     else if (ev.type === 'tool_start') { /* timeline shows it via /ws/events */ }

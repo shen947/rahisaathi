@@ -14,9 +14,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import hub_agent, offline, tools
+from . import hub_agent, models, offline, tools
 from .events import BUS
-from .live_agent import LIVE_MODEL, RiderSession, gemini_mode
+from .live_agent import RiderSession, gemini_mode
 from .store import STORE
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -72,8 +72,11 @@ async def manifest():
 @app.get("/api/health")
 async def health():
     mode = gemini_mode()
-    return {"ok": True, "mode": mode, "live_model": LIVE_MODEL if mode != "sim" else None,
-            "text_model": hub_agent.TEXT_MODEL if mode != "sim" else None, "access_code": bool(ACCESS_CODE)}
+    live, text = models.chosen("live"), models.chosen("text")
+    return {"ok": True, "mode": mode, "access_code": bool(ACCESS_CODE),
+            "live_model": live[0] if live else (models.live_candidates()[0][0] if mode != "sim" else None),
+            "text_model": text[0] if text else (models.text_candidates()[0][0] if mode != "sim" else None),
+            "live_candidates": [m for m, _ in models.live_candidates()] if mode != "sim" else []}
 
 
 @app.get("/api/state")

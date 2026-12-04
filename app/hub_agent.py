@@ -12,7 +12,6 @@ from typing import Any
 
 from .store import STORE
 
-TEXT_MODEL = os.getenv("TEXT_MODEL", "gemini-2.5-flash")
 
 
 def exceptions_summary(group_by: str = "reason", days: int = 1, reason: str = "") -> dict[str, Any]:
@@ -50,22 +49,21 @@ HUB_PROMPT = ("You are the RahiSaathi hub assistant for a last-mile delivery hub
 
 
 def answer(question: str) -> dict[str, Any]:
-    from .live_agent import gemini_mode, make_client
+    from . import models
+    from .live_agent import gemini_mode
 
     t0 = time.perf_counter()
     if gemini_mode() != "sim":
         try:
             from google.genai import types
 
-            resp = make_client().models.generate_content(
-                model=TEXT_MODEL, contents=question,
-                config=types.GenerateContentConfig(system_instruction=HUB_PROMPT, tools=HUB_TOOLS, temperature=0.2))
+            resp = models.generate(question, types.GenerateContentConfig(system_instruction=HUB_PROMPT, tools=HUB_TOOLS, temperature=0.2))
             calls = []
             for h in (resp.automatic_function_calling_history or []):
                 for p in h.parts or []:
                     if p.function_call:
                         calls.append(p.function_call.name)
-            return {"answer": resp.text, "engine": TEXT_MODEL, "tools": calls, "ms": round((time.perf_counter() - t0) * 1000)}
+            return {"answer": resp.text, "engine": resp._rs_model, "tools": calls, "ms": round((time.perf_counter() - t0) * 1000)}
         except Exception as e:  # fall through to the offline analytics
             fallback_note = f" (Gemini unavailable: {e})"
     else:

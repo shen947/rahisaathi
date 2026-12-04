@@ -27,7 +27,8 @@ _OFFLINE_TOOLS = {"get_shipment", "check_rider_location", "get_delivery_slots", 
 
 def process_note(audio: bytes | None, mime: str, text: str | None, lat: float | None, lng: float | None,
                  recorded_at: float | None, note_id: str) -> dict[str, Any]:
-    from .live_agent import gemini_mode, make_client
+    from . import models
+    from .live_agent import gemini_mode
 
     ctx = Ctx(session_id=f"offline-{note_id}", channel="offline")
     saved = dict(STORE.rider)
@@ -39,7 +40,6 @@ def process_note(audio: bytes | None, mime: str, text: str | None, lat: float | 
             return _sim(ctx, text or "", note_id, t0)
         from google.genai import types
 
-        client = make_client()
         decls = [types.FunctionDeclaration(**d) for d in tools.DECLARATIONS if d["name"] in _OFFLINE_TOOLS]
         cfg = types.GenerateContentConfig(system_instruction=OFFLINE_PROMPT, tools=[types.Tool(function_declarations=decls)],
                                           automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True), temperature=0.1)
@@ -52,7 +52,7 @@ def process_note(audio: bytes | None, mime: str, text: str | None, lat: float | 
         calls: list[dict[str, Any]] = []
         reply = ""
         for _ in range(6):
-            resp = client.models.generate_content(model=__import__("os").getenv("TEXT_MODEL", "gemini-2.5-flash"), contents=contents, config=cfg)
+            resp = models.generate(contents, cfg)
             cand = resp.candidates[0].content
             contents.append(cand)
             fcs = [p.function_call for p in cand.parts or [] if p.function_call]
@@ -65,7 +65,7 @@ def process_note(audio: bytes | None, mime: str, text: str | None, lat: float | 
                 calls.append({"name": fc.name, "args": dict(fc.args or {}), "status": res.get("status")})
                 out_parts.append(types.Part.from_function_response(name=fc.name, response={"result": res}))
             contents.append(types.Content(role="user", parts=out_parts))
-        result = {"note_id": note_id, "reply": reply, "calls": calls, "ms": round((time.perf_counter() - t0) * 1000), "engine": "gemini"}
+        result = {"note_id": note_id, "reply": reply, "calls": calls, "ms": round((time.perf_counter() - t0) * 1000), "engine": models.chosen("text")[0] if models.chosen("text") else "gemini"}
         BUS.publish({"type": "offline_synced", **result})
         return result
     finally:

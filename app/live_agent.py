@@ -26,7 +26,6 @@ from .tools import Ctx, call_tool
 
 log = logging.getLogger("rahisaathi.live")
 
-LIVE_MODEL = os.getenv("LIVE_MODEL", "gemini-live-2.5-flash-native-audio")
 VOICE = os.getenv("VOICE_NAME", "Kore")
 MAX_SESSION_S = int(os.getenv("MAX_SESSION_S", "600"))
 MAX_CONCURRENT = int(os.getenv("MAX_CONCURRENT_SESSIONS", "4"))
@@ -44,25 +43,9 @@ def gemini_mode() -> str:
     return "sim"
 
 
-_CLIENT = None
-
-
-def make_client():
-    """One shared client per process (a temporary client can be garbage-collected mid-request)."""
-    global _CLIENT
-    if _CLIENT is None:
-        _CLIENT = _new_client()
-    return _CLIENT
-
-
-def _new_client():
-    from google import genai
-
-    mode = gemini_mode()
-    if mode == "vertex":
-        return genai.Client(vertexai=True, project=os.getenv("GOOGLE_CLOUD_PROJECT"),
-                            location=os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1"))
-    return genai.Client(api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+def make_client(location: str | None = None):
+    from . import models
+    return models.client(location)
 
 
 NOTE = "System note, not spoken by the rider (never read this label aloud): "
@@ -129,7 +112,7 @@ class RiderSession:
         _active += 1
         try:
             mode = gemini_mode()
-            await self.send_json({"type": "ready", "session": self.sid, "mode": mode, "model": LIVE_MODEL if mode != "sim" else "rules"})
+            await self.send_json({"type": "ready", "session": self.sid, "mode": mode})
             if mode == "sim":
                 await SimAgent(self).run()
             else:
@@ -144,14 +127,19 @@ class RiderSession:
             self.closed = True
 
     # ------------------------------------------------------------------ Gemini Live
-    async def run_live(self) -> None:
+    def _config(self, model: str):
         from google.genai import types
 
-        client = make_client()
-        cfg = types.LiveConnectConfig(
+        decls = []
+        for d in tools.DECLARATIONS:
+            fd = types.FunctionDeclaration(**d)
+            if model.startswith("gemini-3"):
+                fd.behavior = types.Behavior.BLOCKING  # newer Live models default to async tools; we need results before speaking
+            decls.append(fd)
+        return types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
             system_instruction=tools.SYSTEM_PROMPT + _route_brief(),
-            tools=[types.Tool(function_declarations=[types.FunctionDeclaration(**d) for d in tools.DECLARATIONS])],
+            tools=[types.Tool(function_declarations=decls)],
             input_audio_transcription=types.AudioTranscriptionConfig(),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(
@@ -163,20 +151,41 @@ class RiderSession:
                 prefix_padding_ms=200, silence_duration_ms=int(os.getenv("SILENCE_MS", "700")))),
             context_window_compression=types.ContextWindowCompressionConfig(sliding_window=types.SlidingWindow()),
         )
-        async with client.aio.live.connect(model=LIVE_MODEL, config=cfg) as session:
-            await self.send_json({"type": "live_connected"})
-            q = BUS.subscribe()
-            tasks = [asyncio.create_task(self._from_client(session)), asyncio.create_task(self._from_gemini(session)),
-                     asyncio.create_task(self._updates(session, q)), asyncio.create_task(self._timer())]
+
+    async def run_live(self) -> None:
+        from . import models
+
+        last: Exception | None = None
+        for model, loc in models.ordered("live"):
+            cm = make_client(loc).aio.live.connect(model=model, config=self._config(model))
             try:
-                done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                for t in done:
-                    if t.exception() and not isinstance(t.exception(), WebSocketDisconnect):
-                        raise t.exception()
+                session = await cm.__aenter__()
+            except Exception as e:  # model not enabled in this project/region: try the next one
+                log.warning("live connect failed for %s@%s: %s", model, loc, e)
+                last = e
+                continue
+            models.remember("live", model, loc)
+            try:
+                await self._serve(session, model)
             finally:
-                BUS.unsubscribe(q)
-                for t in tasks:
-                    t.cancel()
+                await cm.__aexit__(None, None, None)
+            return
+        raise last or RuntimeError("no Live model available")
+
+    async def _serve(self, session, model: str) -> None:
+        await self.send_json({"type": "live_connected", "model": model})
+        q = BUS.subscribe()
+        tasks = [asyncio.create_task(self._from_client(session)), asyncio.create_task(self._from_gemini(session)),
+                 asyncio.create_task(self._updates(session, q)), asyncio.create_task(self._timer())]
+        try:
+            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                if t.exception() and not isinstance(t.exception(), WebSocketDisconnect):
+                    raise t.exception()
+        finally:
+            BUS.unsubscribe(q)
+            for t in tasks:
+                t.cancel()
 
     async def _timer(self) -> None:
         await asyncio.sleep(MAX_SESSION_S)
