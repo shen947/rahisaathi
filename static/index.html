@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f3a">
+<title>RahiSaathi · Rider</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="rider">
+<header class="topbar">
+  <div class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><div><b>RahiSaathi</b><small>hands-free rider co-pilot</small></div></div>
+  <div class="badges">
+    <span id="modeBadge" class="badge">…</span>
+    <span id="netBadge" class="badge ok">online</span>
+    <a class="badge link" href="/hub" target="_blank" rel="noopener">Hub console ↗</a>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="col phone">
+    <div class="card stop" id="stopCard">
+      <div class="row between"><span class="muted">Current stop</span><span id="routeProg" class="muted"></span></div>
+      <div class="stop-main"><span id="stopId" class="oid">#—</span><span id="stopCust"></span></div>
+      <div id="stopAddr" class="muted small"></div>
+      <div class="row gap small"><span id="stopPay" class="chip"></span><span id="stopDist" class="chip"></span></div>
+    </div>
+
+    <div class="mic-wrap">
+      <button id="micBtn" class="mic" aria-label="Start talking"><span class="mic-icon">🎙</span><span id="micLabel">Tap to start</span></button>
+      <canvas id="meter" width="260" height="36" aria-hidden="true"></canvas>
+      <div class="row gap center small">
+        <span class="metric">Reply latency <b id="latency">—</b></span>
+        <span class="metric">Turns <b id="turns">0</b></span>
+      </div>
+    </div>
+
+    <div id="chat" class="chat" aria-live="polite"></div>
+
+    <form id="typeForm" class="type-row">
+      <input id="typeInput" placeholder="…or type what the rider says" autocomplete="off">
+      <button class="btn" type="submit">Send</button>
+    </form>
+
+    <div class="controls">
+      <button id="undoBtn" class="btn danger" disabled>Undo <span id="undoTimer"></span></button>
+      <label class="btn" for="photoInput">📷 Damage photo</label>
+      <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+      <select id="noiseSel" class="btn" title="Mix synthetic traffic noise into the mic stream">
+        <option value="0">🔇 No added noise</option>
+        <option value="0.25">🛵 Street noise</option>
+        <option value="0.6">🚚 Heavy traffic + horns</option>
+      </select>
+      <select id="locSel" class="btn" title="Demo: where the rider's GPS is">
+        <option value="at_stop">📍 GPS: at the stop</option>
+        <option value="far">📍 GPS: 1.5 km away</option>
+      </select>
+      <button id="deadBtn" class="btn">📶 Simulate dead zone</button>
+    </div>
+    <div id="offlineBar" class="offline-bar hidden">Dead zone: tap the mic to record a voice note. <b id="queued">0</b> queued; they sync automatically when the network is back.</div>
+  </section>
+
+  <section class="col side">
+    <div class="card">
+      <h3>Agent action timeline <small class="muted">every tool call, with latency</small></h3>
+      <ol id="timeline" class="timeline"></ol>
+    </div>
+    <div class="card">
+      <h3>Route today</h3>
+      <table class="route"><thead><tr><th>#</th><th>Order</th><th>Customer</th><th>Pay</th><th>Status</th></tr></thead><tbody id="routeBody"></tbody></table>
+      <div class="row between small muted"><span id="policyLine"></span><button id="resetBtn" class="link-btn">Reset demo data</button></div>
+    </div>
+    <details class="card help">
+      <summary>Try saying…</summary>
+      <ul class="small">
+        <li>"4417 ka customer ghar pe nahi… nahi wait, 4471. Phone bhi nahi utha raha."</li>
+        <li>"Haan, 6-7 baje kar do." · "Undo karo."</li>
+        <li>"4477 ka parcel damaged hai, box pura crushed." (then tap 📷)</li>
+        <li>"4417 pe customer ne sirf 800 diye cash mein."</li>
+        <li>Set GPS to 1.5 km away, then: "4471 customer unavailable mark kar do."</li>
+      </ul>
+    </details>
+  </section>
+</main>
+<script src="/static/rider.js" type="module"></script>
+</body>
+</html>

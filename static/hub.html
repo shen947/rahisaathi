@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RahiSaathi · Hub console</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="hub">
+<header class="topbar">
+  <div class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><div><b>RahiSaathi Hub</b><small>Andheri West · supervisor console</small></div></div>
+  <div class="badges"><span id="modeBadge" class="badge">…</span><a class="badge link" href="/" target="_blank" rel="noopener">Rider app ↗</a></div>
+</header>
+<main class="hub-grid">
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card">
+    <h3>Approvals <small class="muted">refunds · COD waivers · high-value returns</small></h3>
+    <div id="approvals" class="approvals"><p class="muted small">No approvals yet. They appear here the moment a rider's request needs a human.</p></div>
+  </section>
+
+  <section class="card">
+    <h3>Ask the hub agent <small class="muted">Gemini + function calling over hub data</small></h3>
+    <div id="askLog" class="chat small-chat"></div>
+    <form id="askForm" class="type-row">
+      <input id="askInput" placeholder="e.g. Aaj kis area mein sabse zyada failed deliveries hui?" autocomplete="off">
+      <button class="btn" type="submit">Ask</button>
+    </form>
+    <div class="row gap wrap small">
+      <button class="chip-btn" data-q="Which areas had the most failed deliveries this week, and why?">Failed deliveries by area</button>
+      <button class="chip-btn" data-q="Wrong address exceptions kahan sabse zyada hain?">Wrong addresses</button>
+      <button class="chip-btn" data-q="How much faster are voice-resolved exceptions than app+call?">Voice vs app</button>
+      <button class="chip-btn" data-q="Any approvals pending, and how long have riders waited?">Pending approvals</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>Live activity <small class="muted">everything the rider agents do</small></h3>
+    <ol id="feed" class="timeline"></ol>
+  </section>
+</main>
+<script src="/static/hub.js"></script>
+</body>
+</html>
