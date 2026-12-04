@@ -1,6 +1,7 @@
 // RahiSaathi rider app: streams mic audio to the server (which bridges to Gemini Live), plays the
 // agent's voice, shows transcripts + the agent's action timeline, and queues voice notes offline.
 import { queueNote, listNotes, deleteNote } from '/static/offline-queue.js';
+import { describeEvent, logLine, esc } from '/static/describe.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { ws: null, ctx: null, worklet: null, micStream: null, live: false, mode: 'sim', turns: 0,
@@ -10,6 +11,7 @@ const code = new URLSearchParams(location.search).get('code') || '';
 
 // ------------------------------------------------------------------ UI helpers
 function bubble(kind, text) {
+  const empty = $('chatEmpty'); if (empty) empty.remove();
   const d = document.createElement('div');
   d.className = `msg ${kind}`;
   d.textContent = text;
@@ -18,23 +20,13 @@ function bubble(kind, text) {
   return d;
 }
 function appendTo(kind, text) {
+  const empty = $('chatEmpty'); if (empty) empty.remove();
   const key = kind === 'agent' ? 'agentBubble' : 'userBubble';
   if (!state[key]) state[key] = bubble(kind, '');
   state[key].textContent += text;
   $('chat').scrollTop = $('chat').scrollHeight;
 }
 function endTurn() { state.agentBubble = null; state.userBubble = null; }
-
-const STATUS_CLASS = { ok: 'ok', done: 'ok', sent: 'ok', undone: 'warn', needs_confirmation: 'info', pending_approval: 'warn', blocked: 'bad', not_found: 'warn', error: 'bad', expired: 'warn' };
-function timelineItem(html, cls = '') {
-  const li = document.createElement('li');
-  li.className = cls;
-  li.innerHTML = `<time>${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>${html}`;
-  $('timeline').prepend(li);
-  while ($('timeline').children.length > 60) $('timeline').lastChild.remove();
-}
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function argStr(a) { return Object.entries(a || {}).filter(([k]) => k !== 'purpose').map(([k, v]) => `${k}=${esc(v)}`).join(', '); }
 
 // ------------------------------------------------------------------ state + route
 async function refresh() {
@@ -46,27 +38,28 @@ async function refresh() {
       $('stopId').textContent = `#${cur.order_id}`;
       $('stopCust').textContent = cur.customer;
       $('stopAddr').textContent = cur.address;
-      $('stopPay').textContent = cur.payment === 'cod' ? `COD ₹${cur.cod_amount}` : 'Prepaid';
+      $('stopPay').textContent = cur.payment === 'cod' ? `cash ₹${cur.cod_amount}` : 'prepaid';
       const far = s.rider.location_mode === 'far';
-      $('stopDist').textContent = far ? 'GPS: ~1.5 km away' : 'GPS: at address';
-      $('stopDist').className = `chip ${far ? 'bad' : 'ok'}`;
+      $('stopDist').textContent = far ? 'about 1.5 km away' : 'at the address';
+      $('stopDist').className = far ? 'gps-bad' : 'gps-ok';
       $('routeProg').textContent = `Stop ${cur.stop_no} of ${s.shipments.length}`;
       if (!state.focusOrder) state.focusOrder = cur.order_id;
     }
     $('locSel').value = s.rider.location_mode === 'far' ? 'far' : 'at_stop';
-    $('routeBody').innerHTML = s.shipments.map((x) => `<tr class="${x.order_id === s.current_stop ? 'cur' : ''}"><td>${x.stop_no}</td><td>#${x.order_id}</td><td>${esc(x.customer)}</td><td>${x.payment === 'cod' ? '₹' + x.cod_amount : 'paid'}</td><td><span class="st ${x.status}">${x.status.replace(/_/g, ' ')}${x.slot ? ' · ' + x.slot : ''}</span></td></tr>`).join('');
+    $('routeBody').innerHTML = s.shipments.map((x) => `<tr class="${x.order_id === s.current_stop ? 'cur' : ''}"><td class="n">${x.stop_no}</td><td>#${x.order_id}</td><td>${esc(x.customer)}</td><td>${x.payment === 'cod' ? 'cash ₹' + x.cod_amount : 'prepaid'}</td><td class="st-${x.status}">${x.status.replace(/_/g, ' ')}${x.slot ? ', ' + x.slot : ''}</td></tr>`).join('');
     const p = s.policy;
-    $('policyLine').textContent = `Policy: geofence ${p.geofence_m} m · auto-refund ≤ ₹${p.auto_refund_limit} · returns ≥ ₹${p.high_value_return} need approval · undo ${p.undo_window_s}s`;
+    $('policyLine').textContent = `Supervisor approval needed for refunds over ₹${p.auto_refund_limit}, any cash shortfall and returns over ₹${p.high_value_return.toLocaleString('en-IN')}. Failed attempts need GPS within ${p.geofence_m} m. Undo works for ${p.undo_window_s} s.`;
   } catch (e) { /* offline */ }
 }
+
 
 async function health() {
   try {
     const h = await (await fetch('/api/health')).json();
     state.mode = h.mode;
-    $('modeBadge').textContent = h.mode === 'sim' ? 'Simulation (no Gemini creds)' : `Gemini Live · ${h.live_model}`;
-    $('modeBadge').className = `badge ${h.mode === 'sim' ? 'warn' : 'ok'}`;
-  } catch { $('modeBadge').textContent = 'offline'; }
+    $('modeText').textContent = h.mode === 'sim' ? 'Simulation mode (no Gemini)' : 'Gemini Live';
+    $('modeDot').className = `dot ${h.mode === 'sim' ? 'warn' : 'ok'}`;
+  } catch { $('modeText').textContent = 'Server unreachable'; $('modeDot').className = 'dot bad'; }
 }
 
 // ------------------------------------------------------------------ events stream (timeline)
@@ -74,29 +67,16 @@ function connectEvents() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/events`);
   ws.onmessage = (m) => {
     const ev = JSON.parse(m.data);
-    if (ev.type === 'hello') return;
+    if (ev.type === 'hello' || ev.type === 'location') return;
+    if (ev.type === 'reset') { $('timeline').innerHTML = ''; return refresh(); }
     if (ev.type === 'tool') {
       if (ev.args && ev.args.order_id) state.focusOrder = String(ev.args.order_id).replace(/\D/g, '') || state.focusOrder;
-      const st = ev.status || '';
-      timelineItem(`<code>${esc(ev.name)}</code>(${argStr(ev.args)}) <span class="pill ${STATUS_CLASS[st] || ''}">${esc(st.replace(/_/g, ' '))}</span> <span class="ms">${ev.ms} ms</span>${ev.channel === 'offline' ? ' <span class="pill info">offline sync</span>' : ''}`);
-      if (st === 'done') startUndoWindow((ev.result && ev.result.undo_window_s) || 30);
-      if (st === 'undone') stopUndoWindow();
-      refresh();
-    } else if (ev.type === 'approval_created') {
-      timelineItem(`🧑‍💼 Sent to hub supervisor: <b>${esc(ev.approval.kind.replace(/_/g, ' '))}</b> ₹${ev.approval.amount} for #${ev.approval.order_id}`, 'warn');
-    } else if (ev.type === 'approval_decided') {
-      const a = ev.approval;
-      timelineItem(`🧑‍💼 Supervisor <b>${esc(a.status)}</b> ${esc(a.kind.replace(/_/g, ' '))} #${a.order_id} <span class="ms">after ${a.wait_s}s</span>`, a.status === 'approved' ? 'ok' : 'bad');
-      refresh();
-    } else if (ev.type === 'customer_msg') {
-      timelineItem(`💬 WhatsApp → customer #${ev.order_id}`);
-    } else if (ev.type === 'customer_reply') {
-      timelineItem(`💬 Customer #${ev.order_id} replied: “${esc(ev.text)}”`, 'info');
-    } else if (ev.type === 'guard') {
-      timelineItem(`🛡️ ${esc(ev.text)}`, 'bad');
-    } else if (ev.type === 'offline_synced') {
-      timelineItem(`📶 Offline note synced (${ev.engine}, ${ev.ms} ms): ${esc(ev.reply || '')}`, 'info');
-    } else if (ev.type === 'reset') { refresh(); }
+      if (ev.status === 'done') startUndoWindow((ev.result && ev.result.undo_window_s) || 30);
+      if (ev.status === 'undone') stopUndoWindow();
+    }
+    const d = describeEvent(ev);
+    if (d) logLine($('timeline'), ev, d);
+    if (['tool', 'approval_decided', 'offline_synced'].includes(ev.type)) refresh();
   };
   ws.onclose = () => setTimeout(connectEvents, 2000);
 }
@@ -170,12 +150,12 @@ async function openSession() {
       return;
     }
     const ev = JSON.parse(m.data);
-    if (ev.type === 'ready') { state.mode = ev.mode; bubble('sys', ev.mode === 'sim' ? 'Connected (simulation mode).' : `Connected to Gemini Live (${ev.model}). Speak naturally.`); }
+    if (ev.type === 'ready') { state.mode = ev.mode; bubble('sys', ev.mode === 'sim' ? 'Connected in simulation mode. Type what the rider says.' : 'Connected to Gemini Live. Speak naturally; you can interrupt.'); }
     else if (ev.type === 'user_text') { if (ev.final) { endTurn(); bubble('user', ev.text); } else appendTo('user', ev.text); }
     else if (ev.type === 'agent_text') { if (ev.final) bubble('agent', ev.text); else appendTo('agent', ev.text); }
-    else if (ev.type === 'interrupted') { stopPlayback(); bubble('sys', '⏸ barge-in: agent stopped talking'); endTurn(); }
-    else if (ev.type === 'turn_complete') { state.turns += 1; $('turns').textContent = state.turns; endTurn(); }
-    else if (ev.type === 'system_update') { bubble('sys', ev.text.replace('[UPDATE] ', '🔔 ')); }
+    else if (ev.type === 'interrupted') { stopPlayback(); bubble('sys', 'You interrupted, so the agent stopped talking.'); endTurn(); }
+    else if (ev.type === 'turn_complete') { state.turns += 1; endTurn(); }
+    else if (ev.type === 'system_update') { bubble('sys', ev.text.replace('[UPDATE] ', '').replace(/ Tell the rider.*$/, '')); }
     else if (ev.type === 'tool_start') { /* timeline shows it via /ws/events */ }
     else if (ev.type === 'error') { bubble('err', ev.text); }
   };
@@ -206,7 +186,7 @@ async function startLive() {
   state.worklet.port.onmessage = (e) => { const ws = state.ws; if (ws && ws.readyState === 1 && state.mode !== 'sim') ws.send(e.data); };
   state.live = true;
   $('micBtn').classList.add('on');
-  $('micLabel').textContent = 'Listening… tap to stop';
+  $('micLabel').textContent = 'Listening. Tap to stop';
   drawMeter();
 }
 
@@ -220,7 +200,7 @@ function stopLive() {
   state.micStream = null;
   stopPlayback();
   $('micBtn').classList.remove('on');
-  $('micLabel').textContent = 'Tap to start';
+  $('micLabel').textContent = 'Start talking';
 }
 
 function drawMeter() {
@@ -236,8 +216,8 @@ function drawMeter() {
     if (rms > Math.max(0.02, floor * 3)) { state.lastSpeech = performance.now(); state.awaitingReply = true; }
     g.clearRect(0, 0, c.width, c.height);
     const w = Math.min(c.width, rms * c.width * 6);
-    g.fillStyle = rms > Math.max(0.02, floor * 3) ? '#1e8e3e' : '#9aa0a6';
-    g.fillRect(0, 10, w, 16);
+    g.fillStyle = rms > Math.max(0.02, floor * 3) ? '#0b7a3e' : '#7d848b';
+    g.fillRect(0, 0, w, c.height);
     requestAnimationFrame(loop);
   };
   loop();
@@ -271,16 +251,16 @@ async function recordNote() {
     stream.getTracks().forEach((t) => t.stop());
     state.recorder = null;
     $('micBtn').classList.remove('rec');
-    $('micLabel').textContent = 'Record voice note';
+    $('micLabel').textContent = 'Record a voice note';
     const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
     await queueNote({ id: Math.random().toString(36).slice(2, 8), blob, mime: blob.type, recorded_at: Date.now() / 1000, ...gps });
-    bubble('sys', '🗂 Voice note saved offline. It will sync when the network is back.');
+    bubble('sys', 'Voice note saved on the phone. It syncs when the network is back.');
     updateQueued();
   };
   rec.start();
   state.recorder = rec;
   $('micBtn').classList.add('rec');
-  $('micLabel').textContent = 'Recording… tap to save';
+  $('micLabel').textContent = 'Recording. Tap to save';
 }
 async function syncNotes() {
   if (state.deadZone || !navigator.onLine) return;
@@ -292,7 +272,7 @@ async function syncNotes() {
       const r = await fetch('/api/offline', { method: 'POST', body: fd });
       if (!r.ok) throw new Error(r.status);
       const out = await r.json();
-      bubble('agent', `📶 Synced note: ${out.reply || 'done'}`);
+      bubble('agent', `Synced voice note: ${out.reply || 'done'}`);
       await deleteNote(n.id);
     } catch (e) { bubble('err', `Sync failed, will retry: ${e}`); break; }
   }
@@ -301,10 +281,10 @@ async function syncNotes() {
 function setDeadZone(on) {
   state.deadZone = on;
   $('offlineBar').classList.toggle('hidden', !on);
-  $('deadBtn').textContent = on ? '📶 Back online' : '📶 Simulate dead zone';
-  $('netBadge').textContent = on ? 'dead zone' : 'online';
-  $('netBadge').className = `badge ${on ? 'bad' : 'ok'}`;
-  $('micLabel').textContent = on ? 'Record voice note' : 'Tap to start';
+  $('deadBtn').textContent = on ? 'Back online' : 'Simulate no network';
+  $('netText').textContent = on ? 'No network' : 'Online';
+  $('netDot').className = `dot ${on ? 'bad' : 'ok'}`;
+  $('micLabel').textContent = on ? 'Record a voice note' : 'Start talking';
   if (on && state.live) stopLive();
   if (!on) syncNotes();
 }
@@ -323,7 +303,7 @@ $('typeForm').onsubmit = async (e) => {
   $('typeInput').value = '';
   if (state.deadZone) {
     await queueNote({ id: Math.random().toString(36).slice(2, 8), text, recorded_at: Date.now() / 1000 });
-    bubble('sys', '🗂 Typed note saved offline.');
+    bubble('sys', 'Note saved on the phone. It syncs when the network is back.');
     return updateQueued();
   }
   if (!state.ws) { await openSession().catch((err) => bubble('err', String(err))); await new Promise((r) => setTimeout(r, 400)); }
@@ -340,7 +320,7 @@ $('locSel').onchange = async () => {
   refresh();
 };
 $('deadBtn').onclick = () => setDeadZone(!state.deadZone);
-$('resetBtn').onclick = async () => { await fetch('/api/reset', { method: 'POST' }); $('timeline').innerHTML = ''; refresh(); };
+$('resetBtn').onclick = async () => { await fetch('/api/reset', { method: 'POST' }); refresh(); };
 $('photoInput').onchange = async () => {
   const f = $('photoInput').files[0];
   if (!f) return;
@@ -352,12 +332,12 @@ $('photoInput').onchange = async () => {
   const dataUrl = c.toDataURL('image/jpeg', 0.75);
   const oid = state.focusOrder;
   const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: oid, data_url: dataUrl }) });
-  bubble('sys', r.ok ? `📷 Photo attached to #${oid}` : '📷 Photo upload failed');
+  bubble(r.ok ? 'sys' : 'err', r.ok ? `Photo added to #${oid}.` : 'Photo upload failed. Try a smaller image.');
   if (r.ok && state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: 'photo', order_id: oid }));
   $('photoInput').value = '';
 };
-window.addEventListener('online', () => { $('netBadge').textContent = 'online'; syncNotes(); });
-window.addEventListener('offline', () => { $('netBadge').textContent = 'offline'; $('netBadge').className = 'badge bad'; });
+window.addEventListener('online', () => { $('netText').textContent = 'Online'; $('netDot').className = 'dot ok'; syncNotes(); });
+window.addEventListener('offline', () => { $('netText').textContent = 'No network'; $('netDot').className = 'dot bad'; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 health(); refresh(); connectEvents(); updateQueued();

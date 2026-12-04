@@ -91,7 +91,8 @@ def _sim(ctx: Ctx, text: str, note_id: str, t0: float) -> dict[str, Any]:
             calls.append({"name": "mark_customer_unavailable", "status": r["status"]})
         else:
             r = {"status": "noted"}
-        reply = f"#{oid}: {r['status']}"
+        reply = {"pending_approval": f"#{oid} sent to the supervisor for approval", "done": f"#{oid} updated",
+                 "blocked": f"#{oid} blocked: you were not at the address"}.get(r["status"], f"#{oid}: noted")
     result = {"note_id": note_id, "reply": reply, "calls": calls, "ms": round((time.perf_counter() - t0) * 1000), "engine": "rules"}
     BUS.publish({"type": "offline_synced", **result})
     return result
