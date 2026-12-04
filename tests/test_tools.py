@@ -11,6 +11,7 @@ from app.tools import Ctx, call_tool, decide_approval
 def fresh(monkeypatch):
     STORE.reset()
     tools._pending.clear()
+    tools._seen.clear()
     monkeypatch.setattr(tools, "CUSTOMER_REPLY_DELAY_S", 0)
     yield
 
@@ -114,3 +115,24 @@ def test_bad_tool_and_bad_args_do_not_raise():
 def test_declarations_match_registry():
     names = {d["name"] for d in tools.DECLARATIONS}
     assert names == set(tools.REGISTRY)
+
+
+def test_spoken_yes_verified_from_transcripts():
+    from app.tools import heard_yes
+    assert heard_yes("Main 4471 ko 6-7 baje reschedule kar doon?", "haan kar do")
+    assert heard_yes("Reschedule kar du?", "हाँ कर दो")
+    assert not heard_yes("Maine WhatsApp bhej diya.", "haan")  # agent did not ask anything
+    assert not heard_yes("Reschedule kar du?", "nahi, abhi mat karo")
+
+
+def test_model_asked_question_and_rider_said_yes_executes_once():
+    said = {"q": "Order 4471 ko 18:00-19:00 pe reschedule kar doon?", "a": "haan kar do"}
+    c = Ctx(session_id="ev", channel="voice", evidence=lambda: (said["q"], said["a"]))
+    # without having discussed the order in this session, a bare confirmed=true is refused
+    assert call_tool(c, "reschedule_delivery", {"order_id": "4471", "slot": "18:00-19:00", "confirmed": True})["status"] == "needs_confirmation"
+    tools._pending.clear()
+    call_tool(c, "get_shipment", {"order_id": "4471"})
+    assert call_tool(c, "reschedule_delivery", {"order_id": "4471", "slot": "18:00-19:00", "confirmed": True})["status"] == "done"
+    said["a"] = "nahi"
+    call_tool(c, "undo_last_action", {})
+    assert call_tool(c, "reschedule_delivery", {"order_id": "4471", "slot": "18:00-19:00", "confirmed": True})["status"] == "needs_confirmation"

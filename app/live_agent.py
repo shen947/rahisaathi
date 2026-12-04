@@ -44,7 +44,18 @@ def gemini_mode() -> str:
     return "sim"
 
 
+_CLIENT = None
+
+
 def make_client():
+    """One shared client per process (a temporary client can be garbage-collected mid-request)."""
+    global _CLIENT
+    if _CLIENT is None:
+        _CLIENT = _new_client()
+    return _CLIENT
+
+
+def _new_client():
     from google import genai
 
     mode = gemini_mode()
@@ -54,28 +65,46 @@ def make_client():
     return genai.Client(api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
 
 
+NOTE = "System note, not spoken by the rider (never read this label aloud): "
+
+
 def update_text(ev: dict[str, Any]) -> str | None:
     """Turn a system event into an [UPDATE] message for the agent, if it concerns the rider."""
     if ev.get("type") == "customer_reply":
-        return f"[UPDATE] Customer replied on WhatsApp for order {ev['order_id']}: \"{ev['text']}\" (chosen slot {ev['slot']}). " \
-               f"Tell the rider and offer to reschedule to that slot."
+        return NOTE + f"the customer of order {ev['order_id']} replied on WhatsApp: \"{ev['text']}\" (slot {ev['slot']}). " \
+               f"Call reschedule_delivery for that slot without confirmed, then read the read-back to the rider and ask yes or no."
     if ev.get("type") == "approval_decided":
         ap = ev["approval"]
         if ap["status"] == "cancelled":
             return None
         verdict = "APPROVED" if ap["status"] == "approved" else "REJECTED"
-        return f"[UPDATE] Hub supervisor {verdict} {ap['kind'].replace('_', ' ')} of Rs {ap['amount']} for order {ap['order_id']}" + \
-               (f" (note: {ap['note']})" if ap.get("note") else "") + f" after {ap['wait_s']} s. Tell the rider in one sentence."
+        return NOTE + f"the hub supervisor {verdict} {ap['kind'].replace('_', ' ')} of Rs {ap['amount']} for order {ap['order_id']}" + \
+               (f" (note: {ap['note']})" if ap.get("note") else "") + f" after {ap['wait_s']} s. Tell the rider in one short sentence."
     return None
+
+
+def display_text(ev: dict[str, Any]) -> str:
+    """Short line for the rider's chat (the agent gets the longer note)."""
+    if ev.get("type") == "customer_reply":
+        return f"Customer of #{ev['order_id']} replied: \u201c{ev['text']}\u201d"
+    ap = ev["approval"]
+    return f"Supervisor {ap['status']} the {ap['kind'].replace('_', ' ')} for #{ap['order_id']}."
 
 
 class RiderSession:
     def __init__(self, ws: WebSocket) -> None:
         self.ws = ws
         self.sid = uuid.uuid4().hex[:8]
-        self.ctx = Ctx(session_id=self.sid, channel="voice")
+        self.ctx = Ctx(session_id=self.sid, channel="voice", evidence=self.evidence)
+        self.agent_buf = ""
+        self.last_agent_turn = ""
+        self.user_buf = ""
         self.closed = False
         self.started = time.time()
+
+    def evidence(self) -> tuple[str, str]:
+        """What the agent last asked and what the rider said since: used to verify a spoken read-back."""
+        return self.last_agent_turn, self.user_buf
 
     async def send_json(self, obj: dict[str, Any]) -> None:
         if not self.closed:
@@ -166,6 +195,7 @@ class RiderSession:
             data = json.loads(msg.get("text") or "{}")
             kind = data.get("type")
             if kind == "text" and data.get("text"):
+                self.user_buf += " " + data["text"]
                 await self.send_json({"type": "user_text", "text": data["text"], "final": True})
                 await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=data["text"])]), turn_complete=True)
             elif kind == "audio_end":
@@ -173,10 +203,10 @@ class RiderSession:
             elif kind == "undo":
                 res = call_tool(self.ctx, "undo_last_action", {})
                 await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(
-                    text=f"[UPDATE] The rider pressed the Undo button. Result: {json.dumps(res)}. Confirm in one short sentence.")]), turn_complete=True)
+                    text=NOTE + f"the rider pressed the Undo button. Result: {json.dumps(res)}. Confirm in one short sentence.")]), turn_complete=True)
             elif kind == "photo":
                 await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(
-                    text=f"[UPDATE] The rider attached a damage photo for order {data.get('order_id')}.")]), turn_complete=False)
+                    text=NOTE + f"the rider attached a damage photo for order {data.get('order_id')}.")]), turn_complete=False)
 
     async def _from_gemini(self, session) -> None:
         from google.genai import types
@@ -190,8 +220,10 @@ class RiderSession:
                     if sc.interrupted:
                         await self.send_json({"type": "interrupted"})
                     if sc.input_transcription and sc.input_transcription.text:
+                        self.user_buf += sc.input_transcription.text
                         await self.send_json({"type": "user_text", "text": sc.input_transcription.text})
                     if sc.output_transcription and sc.output_transcription.text:
+                        self.agent_buf += sc.output_transcription.text
                         await self.send_json({"type": "agent_text", "text": sc.output_transcription.text})
                     if sc.model_turn:
                         for part in sc.model_turn.parts or []:
@@ -200,6 +232,8 @@ class RiderSession:
                             elif part.text and not part.thought:
                                 await self.send_json({"type": "agent_text", "text": part.text})
                     if sc.turn_complete:
+                        if self.agent_buf.strip():
+                            self.last_agent_turn, self.agent_buf, self.user_buf = self.agent_buf, "", ""
                         await self.send_json({"type": "turn_complete"})
                 if msg.tool_call:
                     responses = []
@@ -224,7 +258,7 @@ class RiderSession:
                 continue
             text = update_text(ev)
             if text:
-                await self.send_json({"type": "system_update", "text": text})
+                await self.send_json({"type": "system_update", "text": display_text(ev)})
                 await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=text)]), turn_complete=True)
 
 
@@ -277,12 +311,12 @@ class SimAgent:
             ev = await q.get()
             if ev.get("type") == "customer_reply" and ev.get("session") == self.s.sid:
                 self.last_order = ev["order_id"]
-                await self.s.send_json({"type": "system_update", "text": update_text(ev)})
+                await self.s.send_json({"type": "system_update", "text": display_text(ev)})
                 await self.propose("reschedule_delivery", {"order_id": ev["order_id"], "slot": ev["slot"], "reason": "customer_unavailable"},
                                    prefix=f"Customer ne {ev['slot']} bola. ")
             elif ev.get("type") == "approval_decided" and ev["approval"]["status"] in ("approved", "rejected"):
                 ap = ev["approval"]
-                await self.s.send_json({"type": "system_update", "text": update_text(ev)})
+                await self.s.send_json({"type": "system_update", "text": display_text(ev)})
                 await self.say(f"Supervisor ne #{ap['order_id']} ka {ap['kind'].replace('_', ' ')} {'approve' if ap['status'] == 'approved' else 'reject'} kar diya.")
 
     def tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:

@@ -18,6 +18,7 @@ import copy
 import os
 import time
 from dataclasses import dataclass
+import re
 from typing import Any, Callable
 
 from .events import BUS
@@ -37,9 +38,20 @@ class Ctx:
     session_id: str
     channel: str = "voice"  # voice | offline | sim | text
     rider_id: str = "R-07"
+    evidence: Callable[[], tuple[str, str]] | None = None  # (agent's last question, rider's answer) from live transcripts
 
 
 _pending: dict[str, dict[str, Any]] = {}  # session_id -> pending write awaiting the rider's "yes"
+_seen: dict[str, set[str]] = {}  # session_id -> orders already discussed (looked up / acted on) in this session
+
+YES_RE = re.compile(r"(\b(haan|haa|han|ha|ho|hoy|yes|yeah|yep|ok|okay|kar do|kardo|kar dijiye|theek|thik|confirm|chalega|bilkul|ji)\b|हाँ|हां|हा\b|हो\b|कर दो|कर दीजिए|ठीक|जी|बिल्कुल|ओके)", re.I)
+NO_START_RE = re.compile(r"^\W*(nahi|nahin|no|mat|ruko|cancel|नहीं|नही|मत|रुको)", re.I)
+
+
+def heard_yes(agent_q: str, rider_a: str) -> bool:
+    """True when the agent's last turn was a question and the rider answered yes (Latin or Devanagari)."""
+    a = (rider_a or "").strip()
+    return "?" in (agent_q or "") and bool(YES_RE.search(a)) and not NO_START_RE.match(a)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -74,6 +86,10 @@ def _confirmed(ctx: Ctx, name: str, order_id: str, confirmed: Any) -> bool:
         return True  # offline voice notes are applied with undo + supervisor visibility (no live read-back possible)
     p = _pending.get(ctx.session_id)
     ok = bool(confirmed) and p is not None and p["tool"] == name and p["order_id"] == order_id and time.time() - p["ts"] < 180
+    if not ok and confirmed and ctx.evidence and order_id in _seen.get(ctx.session_id, set()):
+        # The model asked its own yes/no question instead of using the read-back step: accept it only if the
+        # live transcripts show the agent asked a question and the rider answered yes.
+        ok = heard_yes(*ctx.evidence())
     if ok:
         _pending.pop(ctx.session_id, None)
     return ok
@@ -335,6 +351,8 @@ def call_tool(ctx: Ctx, name: str, args: dict[str, Any] | None) -> dict[str, Any
         except Exception as e:  # never crash the voice session
             result = {"status": "error", "say": f"{name} failed: {e}"}
     ms = round((time.perf_counter() - t0) * 1000, 1)
+    if args.get("order_id"):
+        _seen.setdefault(ctx.session_id, set()).add("".join(ch for ch in str(args["order_id"]) if ch.isdigit()))
     BUS.publish({"type": "tool", "session": ctx.session_id, "channel": ctx.channel, "name": name, "args": args,
                  "status": result.get("status"), "ms": ms, "result": _brief(result)})
     return result
@@ -398,12 +416,13 @@ How to talk:
 How to act (you are an agent, not a chatbot):
 - Before a multi-step lookup, first say a 2-3 word acknowledgement ("Haan, dekhta hoon.") so the rider is not left in silence.
 - Use tools for every fact; never invent order details, slots or results.
-- For an exception, investigate first (get_shipment, check_rider_location, contact_customer / get_delivery_slots), then propose ONE action.
+- For an exception, investigate first, then propose ONE action. When the customer is not available, always call check_rider_location
+  before contacting them; if the rider is far from the address, say so instead of contacting.
 - Write tools are two-step: call once without confirmed, read the returned read_back to the rider, and only after a clear yes
   ("haan", "ho", "yes", "kar do") call again with confirmed=true. If they say no, ask what to change.
 - If a tool returns pending_approval, tell the rider the supervisor has been asked and they can move on.
 - If a tool returns blocked, explain briefly and do not try to work around it.
-- Messages starting with [UPDATE] come from the system (customer replies, supervisor decisions). Relay them to the rider in one sentence
-  and continue the workflow (e.g. offer to reschedule to the slot the customer chose).
+- Messages starting with "System note" come from the system (customer replies, supervisor decisions), not the rider. Never say
+  "system note" or "update" aloud: just relay the news in one sentence and continue the workflow.
 - After finishing an exception, mention the undo option once and give the next stop.
 """

@@ -93,7 +93,8 @@ select.btn { appearance: auto; }
 .log li.flag-info { box-shadow: inset 4px 0 var(--sign); }
 .log li.fresh { animation: land .6s ease-out; }
 @keyframes land { from { background: #fff7c2; } to { background: var(--label); } }
-.log .empty-row { display: block; color: var(--sub); }
+.log li:has(.empty-row) { display: block; }
+.log .empty-row { color: var(--sub); }
 
 table.route { width: 100%; border-collapse: collapse; background: var(--label); border-top: 3px solid var(--ink); font-size: 15px; }
 table.route th { text-align: left; font: 600 15px/1 var(--display); color: var(--sub); padding: 9px 10px; border-bottom: 1px solid var(--rule); }

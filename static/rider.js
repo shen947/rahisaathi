@@ -67,7 +67,8 @@ function connectEvents() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/events`);
   ws.onmessage = (m) => {
     const ev = JSON.parse(m.data);
-    if (ev.type === 'hello' || ev.type === 'location') return;
+    if (ev.type === 'hello') { (ev.recent || []).forEach((r) => { const d = describeEvent(r); if (d) logLine($('timeline'), r, d); }); return; }
+    if (ev.type === 'location') return;
     if (ev.type === 'reset') { $('timeline').innerHTML = ''; return refresh(); }
     if (ev.type === 'tool') {
       if (ev.args && ev.args.order_id) state.focusOrder = String(ev.args.order_id).replace(/\D/g, '') || state.focusOrder;
@@ -152,10 +153,10 @@ async function openSession() {
     const ev = JSON.parse(m.data);
     if (ev.type === 'ready') { state.mode = ev.mode; bubble('sys', ev.mode === 'sim' ? 'Connected in simulation mode. Type what the rider says.' : 'Connected to Gemini Live. Speak naturally; you can interrupt.'); }
     else if (ev.type === 'user_text') { if (ev.final) { endTurn(); bubble('user', ev.text); } else appendTo('user', ev.text); }
-    else if (ev.type === 'agent_text') { if (ev.final) bubble('agent', ev.text); else appendTo('agent', ev.text); }
+    else if (ev.type === 'agent_text') { const t = ev.text.replace(/\[UPDATE\]\s*|System note[^:]*:\s*/gi, ''); if (ev.final) bubble('agent', t); else appendTo('agent', t); }
     else if (ev.type === 'interrupted') { stopPlayback(); bubble('sys', 'You interrupted, so the agent stopped talking.'); endTurn(); }
     else if (ev.type === 'turn_complete') { state.turns += 1; endTurn(); }
-    else if (ev.type === 'system_update') { bubble('sys', ev.text.replace('[UPDATE] ', '').replace(/ Tell the rider.*$/, '')); }
+    else if (ev.type === 'system_update') { bubble('sys', ev.text); }
     else if (ev.type === 'tool_start') { /* timeline shows it via /ws/events */ }
     else if (ev.type === 'error') { bubble('err', ev.text); }
   };
