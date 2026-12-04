@@ -14,6 +14,14 @@ SA="rahisaathi-run@${PROJECT}.iam.gserviceaccount.com"
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || gcloud iam service-accounts create rahisaathi-run --display-name "RahiSaathi Cloud Run"
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${SA}" --role roles/aiplatform.user --condition=None >/dev/null
 
+# New projects: Cloud Build runs as the default compute service account, which may lack access to the uploaded
+# source, Artifact Registry and logs. Grant it the standard builder role (idempotent).
+PROJECT_NUMBER="$(gcloud projects describe "$PROJECT" --format 'value(projectNumber)')"
+BUILD_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${BUILD_SA}" --role roles/cloudbuild.builds.builder --condition=None >/dev/null
+echo "Granted Cloud Build builder role to ${BUILD_SA}; waiting 30s for IAM to propagate..."
+sleep 30
+
 # Single instance keeps the in-memory demo state consistent; WebSockets need the long timeout + affinity.
 gcloud run deploy "$SERVICE" --source . --region "$REGION" --allow-unauthenticated \
   --service-account "$SA" --min-instances 1 --max-instances 1 --concurrency 80 --timeout 3600 --session-affinity \
