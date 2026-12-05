@@ -8,14 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body class="demo">
 <header class="topbar">
   <a class="wordmark" href="/"><b>Rahi<span>Saathi</span></b><small>Live demo</small></a>
   <div class="status-line">
     <span class="live-pill"><i id="modeDot" class="dot"></i><span id="modeText">Connecting</span></span>
-    <a href="/rider" target="_blank" rel="noopener">Rider app</a>
+    <a href="/rider" target="_blank" rel="noopener">Rider app (phone)</a>
     <a href="/hub" target="_blank" rel="noopener">Hub console</a>
     <a href="https://github.com/shen947/rahisaathi" target="_blank" rel="noopener">Code</a>
     <button id="resetBtn" class="reset-btn">Reset demo</button>
@@ -34,6 +34,7 @@
       <iframe id="phone" src="/rider?embed=1" title="Rider app" allow="microphone; camera; geolocation; autoplay"></iframe>
     </div>
     <p class="phone-tip">Earbuds in, tap <b>Start talking</b> and speak. No mic? Send a scenario.</p>
+    <div class="qr-row"><img src="/static/rider-qr.svg" alt="QR code for the rider app" width="76" height="76"><p><b>Try it on your phone.</b> Scan to open the rider app; it installs like an app and works with this page and the hub.</p></div>
   </div>
 
   <div class="lane" aria-hidden="true"></div>
@@ -94,6 +95,6 @@
     </section>
   </div>
 </main>
-<script src="/static/demo.js?v=4" type="module"></script>
+<script src="/static/demo.js?v=5" type="module"></script>
 </body>
 </html>

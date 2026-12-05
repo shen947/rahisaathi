@@ -26,7 +26,7 @@ export async function makeMap(el) {
   const map = L.map(el, { zoomControl: false, attributionControl: true, scrollWheelZoom: false }).setView([19.137, 72.826], 14);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
-    className: 'tiles',
+    className: 'tiles', referrerPolicy: 'strict-origin-when-cross-origin',
   }).addTo(map);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   const layer = L.layerGroup().addTo(map);

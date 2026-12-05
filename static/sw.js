@@ -1,5 +1,5 @@
 // Caches the app shell so the rider app opens (and can record voice notes) in a dead zone.
-const CACHE = 'rahisaathi-v4';
+const CACHE = 'rahisaathi-v5';
 const SHELL = ['/rider', '/static/map.js', '/static/tickets.js', '/static/style.css', '/static/rider.js', '/static/describe.js', '/static/describe.js', '/static/offline-queue.js', '/static/capture-worklet.js', '/static/icon.svg', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

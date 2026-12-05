@@ -255,3 +255,21 @@ body.demo { background: var(--asphalt); color: #e9ecee; }
   .ops-two { grid-template-columns: 1fr; }
   .pitch h1 { font-size: 34px; }
 }
+
+/* ---------- one look across all three pages: asphalt road, white cards, hi-vis yellow ---------- */
+.agent-state.asking { border-color: var(--ink); box-shadow: inset 6px 0 var(--hivis); }
+.qr-row { display: flex; gap: 12px; align-items: center; margin: 14px 6px 0; color: #aab1b8; font-size: 14px; }
+.qr-row img { background: #fff; padding: 5px; border-radius: 8px; flex: none; }
+.qr-row p { margin: 0; } .qr-row b { color: #fff; }
+
+/* hub console on the road */
+body.hub { background: var(--asphalt); }
+body.hub .scoreboard { background: var(--ink); }
+
+/* rider app on its own: the phone screen, nothing else */
+body.rider:not(.embed) { background: var(--asphalt); }
+body.rider:not(.embed) .side { display: none; }
+body.rider:not(.embed) .layout { grid-template-columns: 1fr; max-width: 500px; padding: 20px 14px 32px; }
+body.rider:not(.embed) .console { background: #f1f2f3; border-radius: 26px; padding: 16px 14px 18px; }
+@media (max-width: 520px) { body.rider:not(.embed) { background: #f1f2f3; } body.rider:not(.embed) .layout { padding: 12px 10px 24px; } body.rider:not(.embed) .console { padding: 0; border-radius: 0; } }
+@media (max-width: 520px) { body.rider .status-line a { display: none; } }

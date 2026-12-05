@@ -26,7 +26,16 @@ function setAgentState(kind, text) {
   $('agentState').className = `agent-state ${kind}`;
   $('agentStateText').textContent = text;
 }
-function settle() { setAgentState(state.live ? 'listening' : 'idle', state.live ? 'Listening' : 'Ready when you are'); }
+function settle() {
+  const msgs = $('chat').querySelectorAll('.msg');
+  const last = msgs[msgs.length - 1];
+  const asked = last && last.classList.contains('agent') && /\?[^?.!]{0,40}$/.test(last.textContent.trim());
+  if (asked) {
+    const yn = /haan|nahi|yes|no\b/i.test(last.textContent);
+    return setAgentState('asking', yn ? 'Your turn: “haan” or “nahi”?' : 'Your turn: answer the question');
+  }
+  setAgentState(state.live ? 'listening' : 'idle', state.live ? 'Listening' : 'Ready when you are');
+}
 
 // ------------------------------------------------------------------ UI helpers
 function bubble(kind, text) {
@@ -182,7 +191,7 @@ async function openSession() {
     else if (ev.type === 'agent_text') { const t = ev.text.replace(/\[UPDATE\]\s*|System note[^:]*:\s*/gi, ''); if (ev.final) bubble('agent', t); else appendTo('agent', t); }
     else if (ev.type === 'live_connected') { $('modeText').textContent = `Gemini Live (${ev.model})`; }
     else if (ev.type === 'interrupted') { stopPlayback(); settle(); bubble('sys', 'Agent stopped mid-sentence to listen.'); endTurn(); }
-    else if (ev.type === 'turn_complete') { state.turns += 1; endTurn(); }
+    else if (ev.type === 'turn_complete') { state.turns += 1; endTurn(); if (!state.sources.length && !waitingApproval) settle(); }
     else if (ev.type === 'system_update') { bubble('sys', ev.text); }
     else if (ev.type === 'tool_start') { setAgentState('working', `${TOOL_LABEL[ev.name] || 'Working'}…`); }
     else if (ev.type === 'error') { bubble('err', ev.text); }
@@ -385,6 +394,6 @@ window.addEventListener('online', () => { $('netText').textContent = 'Online'; $
 window.addEventListener('offline', () => { $('netText').textContent = 'No network'; $('netDot').className = 'dot bad'; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-if (!document.body.classList.contains('embed')) makeMap($('map')).then((u) => { updateMap = u; refresh(); });
+if ($('map').offsetParent) makeMap($('map')).then((u) => { updateMap = u; refresh(); });
 health(); refresh(); connectEvents(); updateQueued();
 setInterval(refresh, 10000);
