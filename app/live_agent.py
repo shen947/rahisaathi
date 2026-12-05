@@ -26,7 +26,7 @@ from .tools import Ctx, call_tool
 
 log = logging.getLogger("rahisaathi.live")
 
-VOICE = os.getenv("VOICE_NAME", "Kore")
+VOICE = os.getenv("VOICE_NAME", "Puck")  # male voice: Hindi first-person verbs are gendered, and the prompt uses male forms
 MAX_SESSION_S = int(os.getenv("MAX_SESSION_S", "600"))
 MAX_CONCURRENT = int(os.getenv("MAX_CONCURRENT_SESSIONS", "4"))
 _active = 0
