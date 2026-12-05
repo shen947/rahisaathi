@@ -13,12 +13,13 @@ Refunds, COD shortfalls and high-value returns go to a **hub supervisor** for ap
 
 | | |
 |---|---|
-| Rider app | `/`: mic, live transcript, action timeline, undo, damage photo, traffic-noise injection, dead-zone mode |
-| Hub console | `/hub`: approval cards with context and photo, live activity, KPIs, "Ask the hub" agent |
+| Live demo | `/`: the rider's phone, the supervisor's decisions, the route map and the trip log on one screen, with one-click scenarios |
+| Rider app | `/rider`: mic, what-the-agent-is-doing status, live transcript, quick replies, trip log, map, undo, damage photo, traffic-noise injection, no-network mode |
+| Hub console | `/hub`: decision tickets with photo and rider wait time, route map with geofence, failure reasons by area, KPIs, "Ask about your hub" agent |
 
 ## What makes it an agent, not a chatbot
 
-* **Native audio, real time**: browser streams 16 kHz PCM over a WebSocket to the server, which bridges to the **Gemini Live API on Gemini Enterprise Agent Platform (Vertex AI)**. 24 kHz audio streams back. Barge-in stops playback instantly.
+* **Native audio, real time**: browser streams 16 kHz PCM over a WebSocket to the server, which bridges to the **Gemini Live API on Gemini Enterprise Agent Platform** (`gemini-3.8-live`, falling back to `gemini-live-2.5-flash-native-audio` if a project lacks it). 24 kHz audio streams back. Barge-in stops playback instantly.
 * **Tool calling over business systems**: 11 tools (`get_shipment`, `check_rider_location`, `contact_customer`, `reschedule_delivery`, `file_damage_claim`, `settle_cod`, `start_return`, `undo_last_action`, …) over a mock delivery platform with synthetic data.
 * **Safety enforced in code, not just in the prompt** (`app/tools.py`):
   * **Read-back**: every write tool first returns `needs_confirmation`. It only executes when called again for the *same order* after the rider says yes. A model that skips the read-back still cannot write.
@@ -36,12 +37,12 @@ Refunds, COD shortfalls and high-value returns go to a **hub supervisor** for ap
 Rider PWA (mic → AudioWorklet 16 kHz PCM, noise injector, IndexedDB queue)
    │  WebSocket /ws/rider (audio + control)            WebSocket /ws/events (timeline)
    ▼
-FastAPI on Cloud Run ── Gemini Live API (gemini-live-2.5-flash-native-audio, Agent Platform / Vertex AI)
+FastAPI on Cloud Run ── Gemini Live API (gemini-3.8-live, Agent Platform)
    │   tool calls ▼                                    ▲ [UPDATE] customer replies, supervisor decisions
    │   Policy engine: read-back · approvals · GPS guard · undo · audit
    │   Mock delivery platform (shipments, slots, WhatsApp sandbox, claims, COD)
-   ├── Hub console /hub ── approvals, KPIs, "Ask the hub" (Gemini 2.5 Flash + function calling)
-   └── /api/offline ── Gemini 2.5 Flash (audio + function calling) for synced voice notes
+   ├── Hub console /hub ── approvals, KPIs, "Ask about your hub" (Gemini 3.8 Flash + function calling)
+   └── /api/offline ── Gemini 3.8 Flash (audio + function calling) for synced voice notes
 ```
 
 ## Run it
@@ -82,4 +83,4 @@ Photos stay in memory for the demo only.
 ## Repo map
 
 `app/tools.py` tools + policy · `app/live_agent.py` Gemini Live bridge + simulation agent · `app/hub_agent.py` hub agent ·
-`app/offline.py` offline note processing · `app/store.py` synthetic data · `static/` rider PWA and hub console · `tests/` pytest (18 tests)
+`app/offline.py` offline note processing · `app/store.py` synthetic data · `static/` rider PWA and hub console · `tests/` pytest (20 tests) · `static/demo.*` demo view · `static/map.js` route map
