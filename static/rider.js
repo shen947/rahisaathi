@@ -2,12 +2,31 @@
 // agent's voice, shows transcripts + the agent's action timeline, and queues voice notes offline.
 import { queueNote, listNotes, deleteNote } from '/static/offline-queue.js';
 import { describeEvent, logLine, esc } from '/static/describe.js';
+import { makeMap } from '/static/map.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { ws: null, ctx: null, worklet: null, micStream: null, live: false, mode: 'sim', turns: 0,
   lastSpeech: 0, awaitingReply: false, playHead: 0, sources: [], noiseGain: null, analyser: null,
   deadZone: false, recorder: null, focusOrder: null, undoUntil: 0, agentBubble: null, userBubble: null, shipments: [] };
-const code = new URLSearchParams(location.search).get('code') || '';
+const params = new URLSearchParams(location.search);
+const code = params.get('code') || '';
+if (params.get('embed') === '1') document.body.classList.add('embed');
+let updateMap = () => {};
+
+// ------------------------------------------------------------------ agent state (what the agent is doing right now)
+const TOOL_LABEL = {
+  get_shipment: 'Looking up the order', check_rider_location: 'Checking your GPS', contact_customer: 'Contacting the customer',
+  get_delivery_slots: 'Finding open slots', next_stop: 'Planning the next stop', reschedule_delivery: 'Rescheduling',
+  mark_customer_unavailable: 'Logging the attempt', start_return: 'Starting the return', file_damage_claim: 'Filing the claim',
+  settle_cod: 'Recording the payment', undo_last_action: 'Undoing',
+};
+let waitingApproval = false, speakTimer = null;
+function setAgentState(kind, text) {
+  if (waitingApproval && (kind === 'listening' || kind === 'idle')) { kind = 'waiting'; text = 'Waiting for the supervisor. You can keep riding'; }
+  $('agentState').className = `agent-state ${kind}`;
+  $('agentStateText').textContent = text;
+}
+function settle() { setAgentState(state.live ? 'listening' : 'idle', state.live ? 'Listening' : 'Ready when you are'); }
 
 // ------------------------------------------------------------------ UI helpers
 function bubble(kind, text) {
@@ -48,6 +67,7 @@ async function refresh() {
     }
     $('locSel').value = s.rider.location_mode === 'far' ? 'far' : 'at_stop';
     $('routeBody').innerHTML = s.shipments.map((x) => `<tr class="${x.order_id === s.current_stop ? 'cur' : ''}"><td class="n">${x.stop_no}</td><td>#${x.order_id}</td><td>${esc(x.customer)}</td><td>${x.payment === 'cod' ? 'cash ₹' + x.cod_amount : 'prepaid'}</td><td class="st-${x.status}">${x.status.replace(/_/g, ' ')}${x.slot ? ', ' + x.slot : ''}</td></tr>`).join('');
+    updateMap(s);
     const p = s.policy;
     $('policyLine').textContent = `Supervisor approval needed for refunds over ₹${p.auto_refund_limit}, any cash shortfall and returns over ₹${p.high_value_return.toLocaleString('en-IN')}. Failed attempts need GPS within ${p.geofence_m} m. Undo works for ${p.undo_window_s} s.`;
   } catch (e) { /* offline */ }
@@ -69,8 +89,10 @@ function connectEvents() {
   ws.onmessage = (m) => {
     const ev = JSON.parse(m.data);
     if (ev.type === 'hello') { (ev.recent || []).forEach((r) => { const d = describeEvent(r); if (d) logLine($('timeline'), r, d); }); return; }
-    if (ev.type === 'location') return;
-    if (ev.type === 'reset') { $('timeline').innerHTML = ''; return refresh(); }
+    if (ev.type === 'location') return refresh();
+    if (ev.type === 'reset') { $('timeline').innerHTML = ''; waitingApproval = false; settle(); return refresh(); }
+    if (ev.type === 'approval_created') { waitingApproval = true; setAgentState('waiting', 'Waiting for the supervisor. You can keep riding'); }
+    if (ev.type === 'approval_decided') { waitingApproval = false; settle(); }
     if (ev.type === 'tool') {
       if (ev.args && ev.args.order_id) state.focusOrder = String(ev.args.order_id).replace(/\D/g, '') || state.focusOrder;
       if (ev.status === 'done') startUndoWindow((ev.result && ev.result.undo_window_s) || 30);
@@ -149,17 +171,20 @@ async function openSession() {
         state.awaitingReply = false;
       }
       playPcm(m.data);
+      setAgentState('speaking', 'Speaking');
+      clearTimeout(speakTimer);
+      speakTimer = setTimeout(settle, Math.max(300, (state.playHead - state.ctx.currentTime) * 1000 + 250));
       return;
     }
     const ev = JSON.parse(m.data);
     if (ev.type === 'ready') { state.mode = ev.mode; bubble('sys', ev.mode === 'sim' ? 'Connected in simulation mode. Type what the rider says.' : 'Connected to Gemini Live. Speak naturally; you can interrupt.'); }
-    else if (ev.type === 'user_text') { if (ev.final) { endTurn(); bubble('user', ev.text); } else appendTo('user', ev.text); }
+    else if (ev.type === 'user_text') { if (ev.final) { endTurn(); bubble('user', ev.text); } else { appendTo('user', ev.text); setAgentState('thinking', 'Got it, thinking'); } }
     else if (ev.type === 'agent_text') { const t = ev.text.replace(/\[UPDATE\]\s*|System note[^:]*:\s*/gi, ''); if (ev.final) bubble('agent', t); else appendTo('agent', t); }
     else if (ev.type === 'live_connected') { $('modeText').textContent = `Gemini Live (${ev.model})`; }
-    else if (ev.type === 'interrupted') { stopPlayback(); bubble('sys', 'Agent stopped mid-sentence to listen.'); endTurn(); }
+    else if (ev.type === 'interrupted') { stopPlayback(); settle(); bubble('sys', 'Agent stopped mid-sentence to listen.'); endTurn(); }
     else if (ev.type === 'turn_complete') { state.turns += 1; endTurn(); }
     else if (ev.type === 'system_update') { bubble('sys', ev.text); }
-    else if (ev.type === 'tool_start') { /* timeline shows it via /ws/events */ }
+    else if (ev.type === 'tool_start') { setAgentState('working', `${TOOL_LABEL[ev.name] || 'Working'}…`); }
     else if (ev.type === 'error') { bubble('err', ev.text); }
   };
   ws.onclose = () => { state.ws = null; if (state.live) stopLive(); };
@@ -190,6 +215,7 @@ async function startLive() {
   state.live = true;
   $('micBtn').classList.add('on');
   $('micLabel').textContent = 'Listening. Tap to stop';
+  settle();
   drawMeter();
 }
 
@@ -204,6 +230,7 @@ function stopLive() {
   stopPlayback();
   $('micBtn').classList.remove('on');
   $('micLabel').textContent = 'Start talking';
+  settle();
 }
 
 function drawMeter() {
@@ -216,7 +243,10 @@ function drawMeter() {
     for (const v of data) sum += v * v;
     const rms = Math.sqrt(sum / data.length);
     floor = Math.min(floor * 1.002 + 0.00002, rms < floor ? rms : floor * 1.002);
-    if (rms > Math.max(0.02, floor * 3)) { state.lastSpeech = performance.now(); state.awaitingReply = true; }
+    if (rms > Math.max(0.02, floor * 3)) {
+      state.lastSpeech = performance.now(); state.awaitingReply = true;
+      if (!state.sources.length && !$('agentState').classList.contains('working')) setAgentState('hearing', 'Hearing you');
+    }
     g.clearRect(0, 0, c.width, c.height);
     const w = Math.min(c.width, rms * c.width * 6);
     g.fillStyle = rms > Math.max(0.02, floor * 3) ? '#0b7a3e' : '#7d848b';
@@ -299,11 +329,7 @@ $('micBtn').onclick = async () => {
     if (state.live) stopLive(); else await startLive();
   } catch (e) { bubble('err', `Microphone/connection error: ${e.message || e}`); stopLive(); }
 };
-$('typeForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const text = $('typeInput').value.trim();
-  if (!text) return;
-  $('typeInput').value = '';
+async function sendText(text) {
   if (state.deadZone) {
     await queueNote({ id: Math.random().toString(36).slice(2, 8), text, recorded_at: Date.now() / 1000 });
     bubble('sys', 'Note saved on the phone. It syncs when the network is back.');
@@ -311,8 +337,24 @@ $('typeForm').onsubmit = async (e) => {
   }
   if (!state.ws) { await openSession().catch((err) => bubble('err', String(err))); await new Promise((r) => setTimeout(r, 400)); }
   if (state.mode === 'sim') bubble('user', text);
+  state.lastSpeech = performance.now(); state.awaitingReply = true;
+  setAgentState('thinking', 'Got it, thinking');
   state.ws && state.ws.readyState === 1 && state.ws.send(JSON.stringify({ type: 'text', text }));
+}
+$('typeForm').onsubmit = (e) => {
+  e.preventDefault();
+  const text = $('typeInput').value.trim();
+  if (!text) return;
+  $('typeInput').value = '';
+  sendText(text);
 };
+document.querySelectorAll('[data-say]').forEach((b) => (b.onclick = () => sendText(b.dataset.say)));
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.type === 'say' && e.data.text) sendText(String(e.data.text).slice(0, 300));
+  if (e.data.type === 'location') { $('locSel').value = e.data.mode; $('locSel').onchange(); }
+  if (e.data.type === 'noise') { $('noiseSel').value = e.data.level; $('noiseSel').onchange(); }
+});
 $('undoBtn').onclick = async () => {
   if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: 'undo' }));
   else { const r = await (await fetch('/api/undo', { method: 'POST' })).json(); bubble('sys', `Undo: ${r.status}`); }
@@ -343,5 +385,6 @@ window.addEventListener('online', () => { $('netText').textContent = 'Online'; $
 window.addEventListener('offline', () => { $('netText').textContent = 'No network'; $('netDot').className = 'dot bad'; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+if (!document.body.classList.contains('embed')) makeMap($('map')).then((u) => { updateMap = u; refresh(); });
 health(); refresh(); connectEvents(); updateQueued();
 setInterval(refresh, 10000);

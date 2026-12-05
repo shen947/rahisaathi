@@ -20,6 +20,8 @@ def setup_function():
 
 def test_pages_and_health():
     assert client.get("/").status_code == 200
+    assert client.get("/rider").status_code == 200
+    assert client.get("/api/hub/stats").json()["total"] > 0
     assert client.get("/hub").status_code == 200
     h = client.get("/api/health").json()
     assert h["ok"] and h["mode"] == "sim"

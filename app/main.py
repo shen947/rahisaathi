@@ -49,6 +49,11 @@ def _check_code(code: str | None) -> None:
 
 # ------------------------------------------------------------------ pages
 @app.get("/")
+async def demo_page():
+    return FileResponse(STATIC / "demo.html")
+
+
+@app.get("/rider")
 async def rider_page():
     return FileResponse(STATIC / "index.html")
 
@@ -85,7 +90,8 @@ async def state():
         return {
             "rider": STORE.rider,
             "current_stop": STORE.current_stop().order_id,
-            "shipments": [s.public() for s in sorted(STORE.shipments.values(), key=lambda s: s.stop_no)],
+            "shipments": [{**s.public(), "distance_from_rider_m": int(STORE.rider_distance_m(s))}
+                          for s in sorted(STORE.shipments.values(), key=lambda s: s.stop_no)],
             "approvals": [a.public() for a in sorted(STORE.approvals.values(), key=lambda a: -a.created)],
             "actions": [{k: v for k, v in a.items() if k != "before"} for a in STORE.actions[-30:]][::-1],
             "messages": STORE.messages[-20:][::-1],
@@ -150,6 +156,15 @@ async def decide(approval_id: str, body: DecisionIn):
 @app.post("/api/undo")
 async def undo():
     return tools.call_tool(tools.Ctx(session_id="button", channel="voice"), "undo_last_action", {})
+
+
+@app.get("/api/hub/stats")
+async def hub_stats(days: int = 7):
+    by_area = hub_agent.exceptions_summary("area", days)
+    by_reason = hub_agent.exceptions_summary("reason", days)
+    by_channel = hub_agent.exceptions_summary("channel", days)
+    return {"days": days, "by_area": by_area["groups"], "by_reason": by_reason["groups"], "by_channel": by_channel["groups"],
+            "total": by_area["total"]}
 
 
 class AskIn(BaseModel):

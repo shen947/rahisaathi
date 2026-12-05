@@ -139,3 +139,74 @@ table.route tr.cur td { background: #fff5b8; }
 .suggest button { border: 1px solid var(--ink); background: transparent; padding: 6px 10px; font: 500 14px/1.2 var(--body); cursor: pointer; }
 .suggest button:hover { background: var(--hivis); }
 .stack { display: flex; flex-direction: column; gap: 28px; }
+
+/* ---------- agent state: what the agent is doing right now ---------- */
+.agent-state { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--label); border: 2px solid var(--ink); font: 600 20px/1.1 var(--display); color: var(--ink); min-height: 44px; }
+.agent-state .eq { display: inline-flex; gap: 3px; align-items: flex-end; height: 18px; width: 24px; }
+.agent-state .eq i { width: 4px; height: 4px; background: var(--sub); display: block; }
+.agent-state.listening { border-color: var(--road); } .agent-state.listening .eq i { background: var(--road); }
+.agent-state.hearing .eq i, .agent-state.speaking .eq i { animation: eq .9s ease-in-out infinite; }
+.agent-state.hearing { border-color: var(--road); } .agent-state.hearing .eq i { background: var(--road); }
+.agent-state.speaking { background: var(--ink); color: #fff; } .agent-state.speaking .eq i { background: var(--hivis); }
+.agent-state.thinking, .agent-state.working { background: var(--hivis); }
+.agent-state.thinking .eq i, .agent-state.working .eq i { background: var(--ink); animation: dots 1s steps(2) infinite; height: 6px; }
+.agent-state.waiting { border-color: var(--hivis); border-left-width: 10px; }
+.agent-state .eq i:nth-child(2) { animation-delay: .15s; } .agent-state .eq i:nth-child(3) { animation-delay: .3s; } .agent-state .eq i:nth-child(4) { animation-delay: .45s; }
+@keyframes eq { 0%, 100% { height: 4px; } 50% { height: 18px; } }
+@keyframes dots { 0% { opacity: .25; } 100% { opacity: 1; } }
+
+.quick { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { border: 2px solid var(--ink); background: var(--label); padding: 6px 12px; border-radius: 999px; font: 600 15px/1.1 var(--body); cursor: pointer; color: var(--ink); }
+.chip:hover { background: var(--hivis); }
+
+/* ---------- map ---------- */
+.map { height: 300px; border-top: 3px solid var(--ink); background: #dfe3e6; }
+.map.short { height: 260px; }
+.pin { width: 28px; height: 28px; border-radius: 50%; background: var(--c); color: #fff; font: 700 15px/28px var(--display); text-align: center; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.pin-cur { background: var(--ink); box-shadow: 0 0 0 4px var(--hivis); }
+.rider-pin { width: 34px; height: 34px; border-radius: 50%; background: var(--hivis); border: 2px solid var(--ink); font-size: 18px; line-height: 30px; text-align: center; }
+.leaflet-container { font-family: var(--body); }
+
+/* ---------- hub stats ---------- */
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; background: var(--label); border-top: 3px solid var(--ink); padding: 12px; }
+.stats h3 { font: 600 17px/1 var(--display); margin: 0 0 8px; color: var(--ink); }
+.stats .wide { grid-column: 1 / -1; margin: 0; }
+.bar { display: grid; grid-template-columns: 120px 1fr 34px; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 6px; }
+.bar-t { background: #eceef0; height: 12px; display: block; } .bar-t i { display: block; height: 12px; background: var(--ink); }
+.bar b { font: 600 16px/1 var(--display); text-align: right; }
+@media (max-width: 600px) { .stats { grid-template-columns: 1fr; } }
+.typing { display: inline-flex; gap: 3px; margin-right: 6px; } .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--sub); animation: dots .8s infinite alternate; } .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+.link-btn.light { color: #fff; }
+
+/* ---------- embed: rider app inside the demo phone ---------- */
+body.embed { background: var(--concrete); }
+body.embed .topbar, body.embed .side { display: none; }
+body.embed .layout { display: block; padding: 26px 10px 10px; }
+body.embed .console { gap: 10px; }
+body.embed .parcel .oid { font-size: 40px; }
+body.embed .mic { min-height: 92px; font-size: 26px; }
+body.embed .chat { height: 210px; }
+body.embed .controls { grid-template-columns: 1fr 1fr; }
+
+/* ---------- demo page ---------- */
+body.demo { background: var(--concrete); }
+.pitch { max-width: 1240px; margin: 0 auto; padding: 18px 24px 0; }
+.pitch h1 { font: 700 34px/1.05 var(--display); color: var(--ink); margin: 0 0 6px; }
+.pitch p { margin: 0; max-width: 70ch; color: var(--text); font-size: 17px; }
+.demo-grid { display: grid; grid-template-columns: 410px 1fr; gap: 28px; padding: 18px 24px 32px; max-width: 1240px; margin: 0 auto; align-items: start; }
+.phone-wrap { position: sticky; top: 72px; }
+.phone { background: var(--ink); border-radius: 46px; padding: 14px; position: relative; box-shadow: 0 0 0 2px #2c3136; }
+.phone iframe { display: block; width: 100%; height: min(780px, calc(100vh - 110px)); min-height: 600px; border: 0; border-radius: 34px; background: var(--concrete); }
+.phone-notch { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 120px; height: 22px; background: var(--ink); border-radius: 0 0 14px 14px; z-index: 2; }
+.phone-tip { font-size: 15px; color: var(--sub); margin: 10px 4px 0; }
+.ops { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.ops-two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.scenarios { list-style: none; margin: 0; padding: 0; background: var(--label); border-top: 3px solid var(--ink); counter-reset: sc; }
+.scenarios li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--rule); counter-increment: sc; font-size: 15px; }
+.scenarios li::before { content: counter(sc); font: 700 22px/1 var(--display); color: var(--ink); width: 18px; }
+.scenarios li span { flex: 1; }
+.scenarios li.done { background: #f3f8f4; } .scenarios li.done::before { color: var(--road); }
+.small-controls { margin-top: 10px; font-size: 15px; gap: 16px; } .small-controls label { display: flex; align-items: center; gap: 8px; }
+.log.short { max-height: 300px; }
+.demo .tickets .ticket img { max-width: 140px; }
+@media (max-width: 1000px) { .demo-grid { grid-template-columns: 1fr; } .phone-wrap { position: static; max-width: 420px; margin: 0 auto; } .ops-two { grid-template-columns: 1fr; } .pitch h1 { font-size: 32px; } }

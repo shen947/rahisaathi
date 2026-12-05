@@ -18,7 +18,7 @@
   <div class="status-line">
     <span><i id="modeDot" class="dot"></i><span id="modeText">Connecting</span></span>
     <span><i id="netDot" class="dot ok"></i><span id="netText">Online</span></span>
-    <a href="/hub" target="_blank" rel="noopener">Open hub console</a>
+    <a href="/hub" target="_blank" rel="noopener">Open hub console</a> <a href="/">Demo view</a>
   </div>
 </header>
 
@@ -38,6 +38,9 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
       <span id="micLabel">Start talking</span>
     </button>
+    <div id="agentState" class="agent-state idle" role="status" aria-live="polite">
+      <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="agentStateText">Ready when you are</span>
+    </div>
     <div class="meter-row">
       <canvas id="meter" width="300" height="14" aria-hidden="true"></canvas>
       <span>Reply in <b id="latency">–</b></span>
@@ -47,6 +50,12 @@
       <p class="empty" id="chatEmpty">Tap Start talking and say what happened at this stop, in any language.</p>
     </div>
 
+    <div class="quick" aria-label="Quick replies">
+      <button class="chip" data-say="Haan, kar do">Haan, kar do</button>
+      <button class="chip" data-say="Nahi, ruko">Nahi</button>
+      <button class="chip" data-say="Undo karo">Undo karo</button>
+      <button class="chip" data-say="Agla stop kaunsa hai?">Agla stop?</button>
+    </div>
     <form id="typeForm" class="type-row">
       <input id="typeInput" placeholder="Or type what the rider says" autocomplete="off" aria-label="Type a message">
       <button class="btn primary" type="submit">Send</button>
@@ -75,6 +84,11 @@
       <h2>Trip log</h2>
       <p class="lede">What the agent did, step by step, and how long each step took.</p>
       <ol id="timeline" class="log"><li><span class="empty-row">Nothing yet. Actions appear here as the agent works.</span></li></ol>
+    </div>
+    <div class="panel">
+      <h2>Where I am</h2>
+      <p class="lede">Stops by status, my position, and the 250 m zone around the current stop.</p>
+      <div id="map" class="map"></div>
     </div>
     <div class="panel">
       <h2>Today's route</h2>

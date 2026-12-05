@@ -1,14 +1,14 @@
-// Hub supervisor console: decisions with context, live activity, today's numbers and the hub agent.
+// Hub supervisor console: decisions with context, map, live activity, today's numbers, the hub agent.
 import { describeEvent, logLine, esc } from '/static/describe.js';
+import { renderTickets, bindTickets } from '/static/tickets.js';
+import { makeMap } from '/static/map.js';
 
 const $ = (id) => document.getElementById(id);
-const rs = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-const KIND = { refund: 'Damage refund', cod_waiver: 'Cash shortfall waiver', high_value_return: 'High-value return' };
-let shipments = {};
+let updateMap = () => {};
 
 async function refresh() {
   const s = await (await fetch('/api/state')).json();
-  shipments = Object.fromEntries(s.shipments.map((x) => [x.order_id, x]));
+  const byId = Object.fromEntries(s.shipments.map((x) => [x.order_id, x]));
   const k = s.kpis;
   $('kpis').innerHTML = [
     [k.exceptions_today, 'delivery exceptions today'],
@@ -17,55 +17,31 @@ async function refresh() {
     [k.avg_approval_wait_s == null ? '–' : `${k.avg_approval_wait_s} s`, 'average rider wait for a decision'],
     [k.blocked_fake_attempts, 'fake attempts blocked by GPS'],
   ].map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
-  renderApprovals(s.approvals);
+  renderTickets($('approvals'), s.approvals, byId, { emptyText: 'Nothing waiting. Requests appear here the moment a rider needs approval.' });
+  updateMap(s);
 }
 
-function renderApprovals(list) {
-  if (!list.length) return;
-  $('approvals').innerHTML = list.map((a) => {
-    const sh = shipments[a.order_id] || {};
-    const pending = a.status === 'pending';
-    return `<article class="ticket ${a.status}" data-id="${a.id}">
-      <div class="row"><span class="kind">${esc(KIND[a.kind] || a.kind)} for #${a.order_id}</span><span class="amt">${rs(a.amount)}</span></div>
-      <div class="meta">${esc(sh.customer)}, ${esc(sh.items)}, order value ${rs(sh.value)} (${sh.payment === 'cod' ? 'cash on delivery' : 'prepaid'}). Rider ${esc(a.rider_id)}.</div>
-      <div class="quote">${esc(a.reason)}</div>
-      ${sh.has_photo ? `<img data-photo="${a.order_id}" alt="Damage photo for #${a.order_id}">` : pending && a.kind === 'refund' ? '<div class="meta">No photo yet.</div>' : ''}
-      <div class="row">
-        ${pending ? `<span class="waiting" data-created="${a.created}">Rider waiting ${Math.round(a.wait_s)} s</span>
-          <span class="row"><button class="btn no" data-approve="0">Reject</button><button class="btn ok" data-approve="1">Approve</button></span>`
-        : `<span class="decided">${a.status === 'cancelled' ? 'Cancelled by the rider' : `${a.status === 'approved' ? 'Approved' : 'Rejected'} by ${esc(a.decided_by)}`} after ${Math.round(a.wait_s)} s</span>`}
-      </div>
-    </article>`;
-  }).join('');
-  document.querySelectorAll('img[data-photo]').forEach(async (img) => {
-    const r = await (await fetch(`/api/photo/${img.dataset.photo}`)).json();
-    if (r.data_url) img.src = r.data_url; else img.remove();
-  });
+async function stats() {
+  const s = await (await fetch('/api/hub/stats?days=7')).json();
+  const bars = (rows, label) => {
+    const max = Math.max(...rows.map((r) => r.count), 1);
+    return rows.slice(0, 6).map((r) => `<div class="bar"><span class="bar-l">${esc(label(r.group))}</span><span class="bar-t"><i style="width:${(r.count / max) * 100}%"></i></span><b>${r.count}</b></div>`).join('');
+  };
+  const voice = s.by_channel.find((c) => c.group === 'voice'), app = s.by_channel.find((c) => c.group !== 'voice');
+  $('stats').innerHTML = `
+    <div><h3>By area</h3>${bars(s.by_area, (g) => g)}</div>
+    <div><h3>By reason</h3>${bars(s.by_reason, (g) => g.replace(/_/g, ' '))}</div>
+    ${voice && app ? `<p class="lede wide">Resolved by voice in <b>${voice.avg_resolution_s} s</b> on average, against <b>${app.avg_resolution_s} s</b> with app taps and calls (synthetic 7-day history, ${s.total} exceptions).</p>` : ''}`;
 }
 
-$('approvals').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-approve]');
-  if (!b) return;
-  const id = b.closest('.ticket').dataset.id;
-  b.closest('.row').querySelectorAll('button').forEach((x) => (x.disabled = true));
-  await fetch(`/api/approvals/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve: b.dataset.approve === '1' }) });
-  refresh();
-});
-
-setInterval(() => {
-  document.querySelectorAll('.waiting[data-created]').forEach((el) => {
-    const s = Math.round(Date.now() / 1000 - Number(el.dataset.created));
-    el.textContent = `Rider waiting ${s} s`;
-    el.classList.toggle('long', s > 60);
-  });
-}, 1000);
+bindTickets($('approvals'), refresh);
 
 function handle(ev) {
   if (ev.type === 'hello') { (ev.recent || []).forEach(handle); return; }
   if (ev.type === 'reset') { $('feed').innerHTML = ''; return refresh(); }
   const d = describeEvent(ev);
   if (d) logLine($('feed'), ev, d);
-  if (['tool', 'approval_created', 'approval_decided', 'photo', 'offline_synced'].includes(ev.type)) refresh();
+  if (['tool', 'approval_created', 'approval_decided', 'photo', 'offline_synced', 'location'].includes(ev.type)) refresh();
 }
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/events`);
@@ -78,13 +54,13 @@ async function ask(q) {
   log.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(q)}</div>`);
   const out = document.createElement('div');
   out.className = 'msg agent';
-  out.textContent = 'Checking the data…';
+  out.innerHTML = '<span class="typing"><i></i><i></i><i></i></span> Checking the hub data';
   log.appendChild(out);
   log.scrollTop = log.scrollHeight;
   try {
     const r = await (await fetch('/api/hub/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q }) })).json();
-    const used = (r.tools || []).length ? `Looked at ${r.tools.map((t) => t.replace(/_/g, ' ')).join(', ')}` : 'Answered without a lookup';
-    out.innerHTML = `${esc((r.answer || '').replace(/\*\*/g, '').replace(/^\s*[-*]\s+/gm, '• '))}<div class="how">${esc(used)}. ${esc(r.engine)}, ${r.ms} ms.</div>`;
+    const used = (r.tools || []).length ? `Looked at ${[...new Set(r.tools)].map((t) => t.replace(/_/g, ' ')).join(', ')}` : 'Answered without a lookup';
+    out.innerHTML = `${esc((r.answer || '').replace(/\*\*/g, '').replace(/^\s*[-*]\s+/gm, '• '))}<div class="how">${esc(used)}. ${esc(r.engine)}, ${(r.ms / 1000).toFixed(1)} s.</div>`;
   } catch (e) { out.className = 'msg err'; out.textContent = `Couldn't reach the server: ${e}`; }
   log.scrollTop = log.scrollHeight;
 }
@@ -93,7 +69,8 @@ document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => ask(b.da
 
 (async () => {
   const h = await (await fetch('/api/health')).json();
-  $('modeText').textContent = h.mode === 'sim' ? 'Simulation mode (no Gemini)' : 'Gemini connected';
+  $('modeText').textContent = h.mode === 'sim' ? 'Simulation mode (no Gemini)' : `Gemini connected (${h.text_model})`;
   $('modeDot').className = `dot ${h.mode === 'sim' ? 'warn' : 'ok'}`;
 })();
-refresh(); connect();
+makeMap($('map')).then((u) => { updateMap = u; refresh(); });
+refresh(); stats(); connect();

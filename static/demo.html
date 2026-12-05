@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RahiSaathi · Live demo</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="demo">
+<header class="topbar">
+  <a class="wordmark" href="/"><b>Rahi<span>Saathi</span></b><small>Live demo</small></a>
+  <div class="status-line">
+    <span><i id="modeDot" class="dot"></i><span id="modeText">Connecting</span></span>
+    <a href="/rider" target="_blank" rel="noopener">Rider app</a>
+    <a href="/hub" target="_blank" rel="noopener">Hub console</a>
+    <a href="https://github.com/shen947/rahisaathi" target="_blank" rel="noopener">Code</a>
+    <button id="resetBtn" class="link-btn light">Reset demo</button>
+  </div>
+</header>
+
+<section class="pitch">
+  <h1>A delivery rider says what went wrong. The agent fixes it.</h1>
+  <p>Hands-free on a scooter, in Hinglish, Hindi or English. RahiSaathi checks GPS, contacts the customer, reads the action back and does it on a "haan". Anything involving money waits for the hub supervisor, on the right.</p>
+</section>
+
+<main class="demo-grid">
+  <div class="phone-wrap">
+    <div class="phone">
+      <div class="phone-notch" aria-hidden="true"></div>
+      <iframe id="phone" src="/rider?embed=1" title="Rider app" allow="microphone; camera; geolocation; autoplay"></iframe>
+    </div>
+    <p class="phone-tip">Use earbuds, tap <b>Start talking</b> and speak. No mic? Use the scenarios on the right.</p>
+  </div>
+
+  <div class="ops">
+    <section class="panel">
+      <h2>Try a scenario</h2>
+      <p class="lede">Each one sends what a rider would say to the phone. Speaking it into the mic works the same way.</p>
+      <ol class="scenarios" id="scenarios">
+        <li><span><b>Customer not home</b>, with a correction mid-sentence</span><button class="btn" data-say="4417 ka customer ghar pe nahi... nahi wait, 4471. Phone bhi nahi utha raha.">Send</button></li>
+        <li><span><b>Damaged parcel</b>: the refund needs your approval</span><button class="btn" data-say="4477 ka parcel damaged hai, box pura crushed hai.">Send</button></li>
+        <li><span><b>Short cash</b> on a cash-on-delivery order</span><button class="btn" data-say="4417 pe customer ne sirf 800 diye cash mein.">Send</button></li>
+        <li><span><b>Fake attempt</b>: move the rider 1.5 km away, then mark unavailable</span><button class="btn" data-far="1" data-say="4490 ka customer unavailable mark kar do.">Send</button></li>
+      </ol>
+      <div class="row gap wrap small-controls">
+        <label>Rider GPS <select id="gpsSel" class="btn"><option value="at_stop">at the stop</option><option value="far">1.5 km away</option></select></label>
+        <label>Mic noise <select id="noiseSel" class="btn"><option value="0">none</option><option value="0.25">street</option><option value="0.6">heavy traffic and horns</option></select></label>
+      </div>
+    </section>
+
+    <div class="ops-two">
+      <section class="panel">
+        <h2>Hub supervisor</h2>
+        <p class="lede">Decide here; the rider hears it.</p>
+        <div id="approvals" class="tickets"></div>
+      </section>
+      <section class="panel">
+        <h2>Rider on the map</h2>
+        <p class="lede">Green zone: a failed attempt can be logged.</p>
+        <div id="map" class="map short"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Trip log</h2>
+      <p class="lede">Every step the agent took, in order, with timings.</p>
+      <ol id="timeline" class="log short"><li><span class="empty-row">Nothing yet.</span></li></ol>
+    </section>
+  </div>
+</main>
+<script src="/static/demo.js" type="module"></script>
+</body>
+</html>

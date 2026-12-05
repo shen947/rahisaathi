@@ -15,16 +15,27 @@
   <a class="wordmark" href="/hub"><b>Rahi<span>Saathi</span></b><small>Hub console, Andheri West</small></a>
   <div class="status-line">
     <span><i id="modeDot" class="dot"></i><span id="modeText">Connecting</span></span>
-    <a href="/" target="_blank" rel="noopener">Open rider app</a>
+    <a href="/rider" target="_blank" rel="noopener">Open rider app</a> <a href="/">Demo view</a>
   </div>
 </header>
 <section class="scoreboard" id="kpis" aria-label="Today at this hub"></section>
 <main class="hub-grid">
-  <section class="panel">
-    <h2>Waiting for your decision</h2>
-    <p class="lede">Refunds over the auto limit, cash shortfalls and high-value returns. The rider hears your decision right away.</p>
-    <div id="approvals" class="tickets"><p class="lede">Nothing waiting. Requests appear here the moment a rider needs approval.</p></div>
-  </section>
+  <div class="stack">
+    <section class="panel">
+      <h2>Waiting for your decision</h2>
+      <p class="lede">Refunds over the auto limit, cash shortfalls and high-value returns. The rider hears your decision right away.</p>
+      <div id="approvals" class="tickets"><p class="lede">Nothing waiting. Requests appear here the moment a rider needs approval.</p></div>
+    </section>
+    <section class="panel">
+      <h2>Rider R-07 on the route</h2>
+      <p class="lede">Stops by status, the rider's position, and the 250 m zone where a failed attempt can be logged.</p>
+      <div id="map" class="map"></div>
+    </section>
+    <section class="panel">
+      <h2>Why deliveries failed this week</h2>
+      <div id="stats" class="stats"></div>
+    </section>
+  </div>
   <div class="stack">
     <section class="panel">
       <h2>Ask about your hub</h2>
