@@ -27,12 +27,13 @@ $('scenarios').addEventListener('click', async (e) => {
   if (b.dataset.far) await setGps('far');
   phone().postMessage({ type: 'say', text: b.dataset.say }, location.origin);
   b.closest('li').classList.add('done');
+  b.textContent = 'Sent ✓';
 });
 $('gpsSel').onchange = () => setGps($('gpsSel').value);
 $('noiseSel').onchange = () => phone().postMessage({ type: 'noise', level: $('noiseSel').value }, location.origin);
 $('resetBtn').onclick = async () => {
   await fetch('/api/reset', { method: 'POST' });
-  document.querySelectorAll('#scenarios li').forEach((li) => li.classList.remove('done'));
+  document.querySelectorAll('#scenarios li').forEach((li) => { li.classList.remove('done'); li.querySelector('.send').textContent = 'Send'; });
   $('phone').src = '/rider?embed=1';
   refresh();
 };
@@ -52,7 +53,7 @@ function connect() {
 
 (async () => {
   const h = await (await fetch('/api/health')).json();
-  $('modeText').textContent = h.mode === 'sim' ? 'Simulation mode (no Gemini)' : `Gemini Live on Agent Platform`;
+  $('modeText').textContent = h.mode === 'sim' ? 'Simulation mode (no Gemini)' : `Live on Gemini`;
   $('modeDot').className = `dot ${h.mode === 'sim' ? 'warn' : 'ok'}`;
 })();
 makeMap($('map')).then((u) => { updateMap = u; refresh(); });

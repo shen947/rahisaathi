@@ -9,8 +9,8 @@
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 <header class="topbar">
@@ -30,6 +30,7 @@
         <span id="stopId" class="oid">—</span>
         <span id="stopCust" class="cust"></span>
         <span id="stopAddr" class="addr"></span>
+        <div class="barcode" aria-hidden="true"></div>
         <div class="facts"><span>Payment <b id="stopPay"></b></span><span>GPS <b id="stopDist"></b></span></div>
       </div>
     </article>
@@ -65,16 +66,16 @@
       <button id="undoBtn" class="btn undo" disabled>Undo last action <span id="undoTimer"></span></button>
       <label class="btn" for="photoInput" role="button">Add damage photo</label>
       <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
-      <select id="noiseSel" class="btn" aria-label="Add traffic noise to the microphone">
+      <select id="noiseSel" class="btn demo-only" aria-label="Add traffic noise to the microphone">
         <option value="0">No added noise</option>
         <option value="0.25">Street noise</option>
         <option value="0.6">Heavy traffic and horns</option>
       </select>
-      <select id="locSel" class="btn" aria-label="Rider GPS position for the demo">
+      <select id="locSel" class="btn demo-only" aria-label="Rider GPS position for the demo">
         <option value="at_stop">GPS at the stop</option>
         <option value="far">GPS 1.5 km away</option>
       </select>
-      <button id="deadBtn" class="btn wide">Simulate no network</button>
+      <button id="deadBtn" class="btn wide demo-only">Simulate no network</button>
     </div>
     <div id="offlineBar" class="offline-bar hidden">No network. Tap the mic to record a voice note; <b id="queued">0</b> waiting to sync. They go through as soon as you're back online.</div>
   </section>
@@ -110,6 +111,6 @@
     </div>
   </section>
 </main>
-<script src="/static/rider.js" type="module"></script>
+<script src="/static/rider.js?v=4" type="module"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Route map: numbered stops coloured by status, the rider's live position, and the 250 m geofence
-// around the current stop (green when the rider is inside it, red when not). Leaflet + CARTO light tiles.
+// around the current stop (green when the rider is inside it, red when not). Leaflet + OpenStreetMap tiles.
 const STATUS_COLOR = {
   out_for_delivery: '#5b6168', rescheduled: '#1f4e9c', delivered: '#0b7a3e', attempted: '#8a5a00',
   return_to_hub: '#d7261e', damaged_claim_filed: '#d7261e',
@@ -24,8 +24,9 @@ export async function makeMap(el) {
   let L;
   try { L = await loadLeaflet(); } catch { el.innerHTML = '<p class="lede">Map unavailable offline.</p>'; return () => {}; }
   const map = L.map(el, { zoomControl: false, attributionControl: true, scrollWheelZoom: false }).setView([19.137, 72.826], 14);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
+    className: 'tiles',
   }).addTo(map);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   const layer = L.layerGroup().addTo(map);
